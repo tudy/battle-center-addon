@@ -1,0 +1,15 @@
+name: Battle Center Sync
+version: "0.1.0"
+slug: battle_center_sync
+description: Stores and relays Battle Center task changes between your devices
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+ports:
+  8099/tcp: 8099
+options:
+  token: ""
+schema:
+  token: password
