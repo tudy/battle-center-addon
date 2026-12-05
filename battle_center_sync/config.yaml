@@ -1,5 +1,5 @@
 name: Battle Center Sync
-version: "0.1.1"
+version: "0.2.0"
 slug: battle_center_sync
 description: Stores and relays Battle Center task changes between your devices
 arch:
@@ -12,4 +12,4 @@ ports:
 options:
   token: ""
 schema:
-  token: password
+  token: password?

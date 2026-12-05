@@ -9,7 +9,7 @@ import (
 )
 
 func srv(t *testing.T) *httptest.Server {
-	h := httptest.NewServer(Handler(newStore(t), "secret"))
+	h := httptest.NewServer(Handler(newStore(t), "secret", ""))
 	t.Cleanup(h.Close)
 	return h
 }
@@ -64,5 +64,34 @@ func TestPostThenGet(t *testing.T) {
 	json.NewDecoder(r.Body).Decode(&ts)
 	if len(ts) != 1 || ts[0]["title"] != "A" {
 		t.Fatal(ts)
+	}
+}
+
+func TestAcceptsHomeAssistantSignIn(t *testing.T) {
+	calls := 0
+	ha := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.URL.Path != "/api/" || r.Header.Get("Authorization") != "Bearer ha-user" {
+			http.Error(w, "no", 401)
+			return
+		}
+		w.Write([]byte(`{"message":"API running."}`))
+	}))
+	t.Cleanup(ha.Close)
+	h := httptest.NewServer(Handler(newStore(t), "", "http://127.0.0.1:1 "+ha.URL))
+	t.Cleanup(h.Close)
+	for i := 0; i < 2; i++ {
+		if r := do(t, "GET", h.URL+"/v1/tasks", "Bearer ha-user", ""); r.StatusCode != 200 {
+			t.Fatal(r.StatusCode)
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("HA asked %d times, want 1 (cached)", calls)
+	}
+	if r := do(t, "GET", h.URL+"/v1/tasks", "Bearer wrong", ""); r.StatusCode != 401 {
+		t.Fatal(r.StatusCode)
+	}
+	if r := do(t, "GET", h.URL+"/v1/tasks", "", ""); r.StatusCode != 401 {
+		t.Fatal(r.StatusCode)
 	}
 }
