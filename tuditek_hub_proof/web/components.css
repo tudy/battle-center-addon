@@ -1,0 +1,62 @@
+/* Ronin components for web pages, Home Assistant custom cards and mock-ups. Needs tokens.css. */
+.rn{background:var(--rn-void);color:var(--rn-text);font:var(--rn-size-body)/1.5 var(--rn-font-body)}
+.rn *{border-radius:0}
+.rn-cut{--k:var(--rn-chamfer-panel);clip-path:polygon(0 0,calc(100% - var(--k)) 0,100% var(--k),100% 100%,var(--k) 100%,0 calc(100% - var(--k)))}
+.rn-scan{position:relative}.rn-scan::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.02) 0 1px,transparent 1px 3px)}
+
+/* panel: a chamfered plate, teal edge on the top-right cut, magenta on the bottom-left */
+.rn-panel{--k:var(--rn-chamfer-panel);clip-path:polygon(0 0,calc(100% - var(--k)) 0,100% var(--k),100% 100%,var(--k) 100%,0 calc(100% - var(--k)));
+ background:linear-gradient(225deg,transparent calc(var(--k)*.7071 - 1px),var(--rn-teal) 0 calc(var(--k)*.7071 + .6px),transparent 0),
+  linear-gradient(45deg,transparent calc(var(--k)*.7071 - 1px),var(--rn-magenta) 0 calc(var(--k)*.7071 + .6px),transparent 0),
+  linear-gradient(180deg,rgba(255,255,255,.035),transparent 40%),var(--rn-plate);border:1px solid var(--rn-line);padding:var(--rn-space-l)}
+.rn-label{font:600 var(--rn-size-label)/1.3 var(--rn-font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--rn-text-muted)}
+.rn-title{font:700 var(--rn-size-title)/1.2 var(--rn-font-display)}
+.rn-big{font:700 var(--rn-size-display)/1 var(--rn-font-display)}
+
+/* buttons */
+.rn-btn{--k:var(--rn-chamfer-control);clip-path:polygon(0 0,calc(100% - var(--k)) 0,100% var(--k),100% 100%,var(--k) 100%,0 calc(100% - var(--k)));
+ display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 16px;border:1px solid var(--rn-line);background:var(--rn-plate-high);color:var(--rn-text);font:500 var(--rn-size-control) var(--rn-font-body);cursor:pointer}
+.rn-btn:hover{border-color:#3A4A5F}
+.rn-btn:focus-visible{outline:2px solid var(--rn-magenta);outline-offset:2px}
+.rn-btn.primary{background:linear-gradient(90deg,var(--rn-teal),#36D7C0);border-color:var(--rn-teal);color:var(--rn-on-teal);font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.rn-btn.danger{background:var(--rn-magenta);border-color:var(--rn-magenta);color:#fff;font-weight:700}
+
+/* chips and badges */
+.rn-chip{--k:var(--rn-chamfer-chip);clip-path:polygon(0 0,calc(100% - var(--k)) 0,100% var(--k),100% 100%,var(--k) 100%,0 calc(100% - var(--k)));
+ display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;background:var(--rn-plate-high);color:var(--rn-text-muted);font:600 var(--rn-size-label) var(--rn-font-mono)}
+.rn-chip.on{background:var(--rn-teal);color:var(--rn-on-teal)}.rn-chip.hot{background:rgba(255,46,136,.16);color:var(--rn-magenta)}
+.rn-dot{width:8px;height:8px;background:var(--rn-teal);box-shadow:0 0 8px var(--rn-teal);display:inline-block}
+
+/* toggle: <button class="rn-toggle" aria-pressed="true"> */
+.rn-toggle{width:48px;height:26px;border:0;padding:0;background:#1E1A2A;position:relative;cursor:pointer;flex:none}
+.rn-toggle::after{content:"";position:absolute;left:4px;top:4px;width:18px;height:18px;background:#7C8A9C;transition:left .15s}
+.rn-toggle[aria-pressed=true]{background:rgba(62,230,176,.3);box-shadow:inset 0 0 0 1px var(--rn-teal)}
+.rn-toggle[aria-pressed=true]::after{left:26px;background:var(--rn-teal);box-shadow:0 0 8px var(--rn-teal)}
+
+/* meter: <div class="rn-meter" style="--v:62%"><i></i></div>, add .hot for magenta */
+.rn-meter{height:12px;background:#16101F}
+.rn-meter i{display:block;height:100%;width:var(--v,50%);background:var(--rn-meter);-webkit-mask:repeating-linear-gradient(90deg,#000 0 6px,transparent 6px 8px);mask:repeating-linear-gradient(90deg,#000 0 6px,transparent 6px 8px)}
+.rn-meter.hot i{background:var(--rn-magenta)}
+/* range slider with a diamond handle */
+.rn-range{-webkit-appearance:none;appearance:none;width:100%;height:12px;background:linear-gradient(90deg,var(--rn-teal) var(--v,50%),#16101F 0);outline:none}
+.rn-range::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;background:var(--rn-text);transform:rotate(45deg);box-shadow:0 0 0 2px var(--rn-teal),0 0 10px rgba(62,230,176,.6)}
+.rn-range::-moz-range-thumb{width:18px;height:18px;border:0;background:var(--rn-text);transform:rotate(45deg)}
+
+/* fields */
+.rn-field{--k:var(--rn-chamfer-control);clip-path:polygon(0 0,calc(100% - var(--k)) 0,100% var(--k),100% 100%,var(--k) 100%,0 calc(100% - var(--k)));
+ height:38px;width:100%;padding:0 12px;background:#05070A;border:1px solid var(--rn-line);color:var(--rn-text);font:var(--rn-size-control) var(--rn-font-body)}
+.rn-field:focus{outline:none;border-color:var(--rn-teal)}
+
+/* navigation rail item: <a class="rn-rail" aria-current="page"> */
+.rn-rail{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;color:var(--rn-text-muted);font:500 12.5px var(--rn-font-body);text-decoration:none}
+.rn-rail[aria-current=page]{background:linear-gradient(90deg,rgba(62,230,176,.24),rgba(62,230,176,.05));color:var(--rn-teal);box-shadow:inset 3px 0 0 var(--rn-teal)}
+
+/* title lockup: <span class="rn-wordmark"><b data-t="TUDITEK">TUDITEK</b><i>UTILITIES</i></span> */
+.rn-wordmark{display:inline-flex;align-items:baseline;gap:.55em;line-height:1;white-space:nowrap}
+.rn-wordmark>*{flex:none}
+.rn-wordmark b{font:700 1em/1 var(--rn-font-display);color:#F2F6FA;letter-spacing:.02em;text-shadow:-.07em 0 var(--rn-magenta),.07em 0 var(--rn-cyan)}
+.rn-wordmark i{font:700 .5em/1 var(--rn-font-mono);font-style:normal;letter-spacing:.55em;color:var(--rn-teal);text-shadow:0 0 .5em rgba(62,230,176,.8)}
+.rn-wordmark.stack{flex-direction:column;align-items:flex-start;gap:.35em}
+.rn-wordmark.small b{text-shadow:-1px 0 var(--rn-magenta),1px 0 var(--rn-cyan)}.rn-wordmark.small i{letter-spacing:.4em}
+
+@media(prefers-reduced-motion:reduce){.rn *{animation:none!important;transition:none!important}}

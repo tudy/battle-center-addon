@@ -1,0 +1,38 @@
+/* Generated from design/ronin/tokens/tokens.json by build.py. Edit the JSON, not this file. */
+:root{
+  --rn-void:#07050D;
+  --rn-plate:#0D1118;
+  --rn-plate-high:#131A24;
+  --rn-line:#1F2A36;
+  --rn-text:#E9EEF3;
+  --rn-text-muted:#A9B5C3;
+  --rn-teal:#3EE6B0;
+  --rn-on-teal:#06231B;
+  --rn-magenta:#FF2E88;
+  --rn-cyan:#3CC8F5;
+  --rn-warning:#F2B84B;
+  --rn-danger:#FF4D6D;
+  --rn-rust:#B8662E;
+  --rn-gunmetal-high:#5C6979;
+  --rn-gunmetal-low:#1C222B;
+  --rn-size-label:13px;
+  --rn-size-body:15px;
+  --rn-size-control:14px;
+  --rn-size-title:19px;
+  --rn-size-heading:28px;
+  --rn-size-display:48px;
+  --rn-space-xs:4px;
+  --rn-space-s:8px;
+  --rn-space-m:12px;
+  --rn-space-l:16px;
+  --rn-space-xl:24px;
+  --rn-space-xxl:32px;
+  --rn-chamfer-panel:14px;
+  --rn-chamfer-control:7px;
+  --rn-chamfer-chip:4px;
+  --rn-font-display:"Space Grotesk",sans-serif;
+  --rn-font-body:"Inter",system-ui,sans-serif;
+  --rn-font-mono:"JetBrains Mono",monospace;
+  --rn-visor:linear-gradient(90deg,#3EE6B0,#3CC8F5,#FF2E88);
+  --rn-meter:linear-gradient(90deg,#3EE6B0,#3CC8F5);
+}
