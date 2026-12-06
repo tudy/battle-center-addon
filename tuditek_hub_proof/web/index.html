@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en" class="rn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#07050D">
+<title>TudiTek hub proof</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<style>
+  body{margin:0;min-height:100vh;background:var(--rn-void);font-size:18px}
+  main{max-width:560px;margin:0 auto;padding:var(--rn-space-xl) var(--rn-space-l);display:grid;gap:var(--rn-space-l)}
+  .card{padding:var(--rn-space-l) var(--rn-space-xl) var(--rn-space-xl);display:grid;gap:var(--rn-space-m)}
+  .facts{display:grid;grid-template-columns:auto 1fr;gap:var(--rn-space-s) var(--rn-space-l);margin:0}
+  .facts dt{color:var(--rn-text-muted)} .facts dd{margin:0;font-family:var(--rn-font-mono)}
+  .timing{font:600 14px/1.4 var(--rn-font-mono);color:var(--rn-text-muted)}
+  .timing b{color:var(--rn-teal)} .timing b.slow{color:var(--rn-magenta)}
+</style>
+</head>
+<body>
+<main>
+  <span class="rn-wordmark small"><b>TUDITEK</b><i>HUB</i></span>
+  <section class="rn-panel card" id="card" aria-live="polite">
+    <span class="rn-label"><span class="rn-dot"></span> Today</span>
+    <h1 class="rn-title" id="title">Waiting for the hub</h1>
+    <p id="body"></p>
+    <dl class="facts" id="facts"></dl>
+  </section>
+  <p class="timing" id="timing"></p>
+</main>
+<script>
+const el = id => document.getElementById(id);
+let first = true;
+async function load() {
+  try {
+    const [c] = await (await fetch('/v1/cards', {cache: 'no-store'})).json();
+    el('title').textContent = c.title;
+    el('body').textContent = c.body;
+    el('facts').replaceChildren(...Object.entries(c.facts).flatMap(([k, v]) => {
+      const dt = document.createElement('dt'), dd = document.createElement('dd');
+      dt.textContent = k; dd.textContent = v; return [dt, dd];
+    }));
+    if (first) {
+      const open = Math.round(performance.now());
+      el('timing').innerHTML = `Opened to card <b class="${open > 2000 ? 'slow' : ''}">${open} ms</b> · target under 2000`;
+      first = false;
+    }
+  } catch (e) {
+    el('title').textContent = 'Hub not reachable';
+  }
+}
+load();
+setInterval(load, 5000);
+</script>
+</body>
+</html>

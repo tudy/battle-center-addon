@@ -1,0 +1,11 @@
+name: TudiTek hub proof
+version: "0.0.1"
+slug: tuditek_hub_proof
+description: Throwaway test that the hub can serve one card to a web page. Holds no data.
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+ports:
+  8098/tcp: 8098
