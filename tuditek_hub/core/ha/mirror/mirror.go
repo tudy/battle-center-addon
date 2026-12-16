@@ -51,6 +51,7 @@ type Mirror struct {
 	now        func() time.Time
 	backoff    func(attempt int) time.Duration
 	every      time.Duration // the recording's tick
+	pingEvery  time.Duration // how often a silent socket is checked; a missed ping drops the connection
 
 	mu       sync.Mutex
 	entities map[string]Entity
@@ -63,7 +64,7 @@ type Mirror struct {
 // New makes a mirror for the websocket url (for example ws://supervisor/core/websocket) with its bearer token.
 func New(url, token string) *Mirror {
 	return &Mirror{
-		url: url, token: token, now: time.Now, backoff: defaultBackoff, every: time.Minute,
+		url: url, token: token, now: time.Now, backoff: defaultBackoff, every: time.Minute, pingEvery: 30 * time.Second,
 		entities: map[string]Entity{}, stale: true, tz: time.UTC,
 	}
 }
@@ -132,6 +133,11 @@ func (m *Mirror) session(ctx context.Context) (up bool) {
 		return false
 	}
 	defer conn.CloseNow()
+	// The default read limit is 32 KB; get_states on a real house is about 257 KB.
+	conn.SetReadLimit(maxMessage)
+	ka, stopKeepAlive := context.WithCancel(ctx)
+	defer stopKeepAlive()
+	go m.keepAlive(ka, conn)
 	if err := m.handshake(ctx, conn); err != nil {
 		return false
 	}
@@ -147,6 +153,30 @@ func (m *Mirror) session(ctx context.Context) (up bool) {
 		}
 		if in.Type == "event" && in.Event != nil && in.Event.Data.EntityID != "" {
 			m.apply(in.Event.Data.EntityID, in.Event.Data.NewState)
+		}
+	}
+}
+
+// maxMessage caps one websocket message at 8 MB.
+const maxMessage = 8 << 20
+
+// keepAlive pings every pingEvery. A ping that gets no answer in that time closes the socket, so the blocked read
+// fails and session returns, and Run redials.
+func (m *Mirror) keepAlive(ctx context.Context, conn *websocket.Conn) {
+	t := time.NewTicker(m.pingEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			pctx, cancel := context.WithTimeout(ctx, m.pingEvery)
+			err := conn.Ping(pctx)
+			cancel()
+			if err != nil && ctx.Err() == nil {
+				conn.CloseNow()
+				return
+			}
 		}
 	}
 }

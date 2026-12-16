@@ -11,19 +11,19 @@
   ];
   const CSS = `
 .tt-nav{position:fixed;z-index:20;display:flex;justify-content:space-around;gap:4px;left:0;right:0;bottom:0;
-  padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--rn-raised,#0D1112);
-  border-top:1px solid var(--rn-edge,#252D30)}
+  padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--rn-raised);
+  border-top:1px solid var(--rn-edge)}
 .tt-nav a{flex:1;display:flex;align-items:center;justify-content:center;min-height:56px;min-width:56px;padding:0 4px;
-  border-radius:8px;color:var(--rn-text-muted,#9aa6a9);font:600 16px/1.2 var(--rn-font-body,system-ui,sans-serif);
+  border-radius:8px;color:var(--rn-text-muted);font:600 16px/1.2 var(--rn-font-body,system-ui,sans-serif);
   text-decoration:none;white-space:nowrap}
-.tt-nav a[aria-current=page]{color:var(--rn-accent,#17B886);background:var(--rn-select,#0A3326)}
-.tt-nav a:focus-visible{outline:2px solid var(--rn-accent,#17B886);outline-offset:2px}
+.tt-nav a[aria-current=page]{color:var(--rn-accent);background:var(--rn-select)}
+.tt-nav a:focus-visible{outline:2px solid var(--rn-accent);outline-offset:2px}
 body.tt-has-nav{padding-bottom:88px}
 /* on a phone the undo bars of the House and Routines pages float above the bottom bar instead of under it */
 @media (max-width:719px){body.tt-has-nav #toast,body.tt-has-nav .undo{bottom:96px}}
 @media (min-width:720px){
   .tt-nav{top:0;right:auto;bottom:0;width:112px;flex-direction:column;justify-content:flex-start;padding:12px 8px;
-    border-top:0;border-right:1px solid var(--rn-edge,#252D30)}
+    border-top:0;border-right:1px solid var(--rn-edge)}
   .tt-nav a{flex:none;width:100%;min-height:56px}
   body.tt-has-nav{padding-bottom:0;padding-left:112px}
 }`;

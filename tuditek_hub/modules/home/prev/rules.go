@@ -378,8 +378,7 @@ func HouseRules(s Snapshot, local string) []Item {
 			fmt.Sprintf("The Dyson is heating the living room to %s°", nstr(dy.Target)),
 			fmt.Sprintf("It's already %s°, above the Ecobee's %s°, so the Ecobee sits idle while the Dyson keeps pushing heat.", nstr(eco.Inside), nstr(eco.Target)),
 			nstr(dy.Target)+"°",
-			[]Action{ha("Dyson to 22°", "climate", "set_temperature", []string{dyClim}, map[string]any{"temperature": 22}),
-				ha("Dyson heat off, fan stays on", "climate", "set_hvac_mode", []string{dyClim}, map[string]any{"hvac_mode": "cool"})}))
+			[]Action{open("Dyson remote", "dyson")})) // heat is desk only (SC2): no heat button
 	}
 	if pm != nil && *pm >= 35 && !(dy.On && dy.Auto) {
 		score := 70
@@ -393,7 +392,7 @@ func HouseRules(s Snapshot, local string) []Item {
 		out = append(out, item("air", "act", score, "Living room air is poor: PM2.5 "+nstr(pm),
 			fmt.Sprintf("Well above the 15 µg/m³ daily guideline. The Dyson is %s, and its filter has %s%% left.", state, nstr(s.Climate.FilterPercent)),
 			nstr(pm),
-			[]Action{ha("Purify on Auto", "fan", "turn_on", []string{dyFan}, map[string]any{"preset_mode": "Auto"}), open("Dyson remote", "dyson")}))
+			[]Action{open("Dyson remote", "dyson")})) // the Dyson fan heater is desk only (SC2)
 	}
 	if pm != nil && *pm >= 35 && dy.On && dy.Auto {
 		night := "Night mode on"

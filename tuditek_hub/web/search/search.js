@@ -7,28 +7,28 @@
   const LABEL = { tasks: 'Tasks', routines: 'Routines', boards: 'Boards', notes: 'Notes', inbox: 'Messages', log: 'Log' };
   const HINT = 'Search tasks, routines, boards, notes, messages and the Log.';
   const CSS = `
-#tt-search{padding:12px 18px;border-bottom:1px solid var(--rn-edge,#252D30);background:var(--rn-void,#000)}
+#tt-search{padding:12px 18px;border-bottom:1px solid var(--rn-edge);background:var(--rn-void)}
 #tt-search .ts-bar{display:flex;align-items:center;gap:14px}
-#tt-search .mark{font:700 20px/1 var(--rn-font-display,system-ui,sans-serif);letter-spacing:.5px;color:var(--rn-text,#eee);white-space:nowrap}
-#tt-search .mark b{color:var(--rn-accent,#17B886)}
+#tt-search .mark{font:700 20px/1 var(--rn-font-display,system-ui,sans-serif);letter-spacing:.5px;color:var(--rn-text);white-space:nowrap}
+#tt-search .mark b{color:var(--rn-accent)}
 #tt-search .sbox{flex:1;display:flex;align-items:center;gap:10px;max-width:560px;min-height:56px;padding:0 14px;
-  background:var(--rn-raised,#0D1112);border:1px solid var(--rn-edge,#252D30);border-radius:8px}
-#tt-search .sbox:focus-within{border-color:var(--rn-accent,#17B886)}
-#tt-search input{flex:1;min-width:0;min-height:54px;background:none;border:0;color:var(--rn-text,#eee);
+  background:var(--rn-raised);border:1px solid var(--rn-edge);border-radius:8px}
+#tt-search .sbox:focus-within{border-color:var(--rn-accent)}
+#tt-search input{flex:1;min-width:0;min-height:54px;background:none;border:0;color:var(--rn-text);
   font:400 18px/1.3 var(--rn-font-body,system-ui,sans-serif);outline:none}
-#tt-search kbd{font:600 14px/1 var(--rn-font-mono,monospace);color:var(--rn-text-muted,#9aa6a9);
-  border:1px solid var(--rn-edge,#252D30);border-radius:6px;padding:6px 8px}
+#tt-search kbd{font:600 14px/1 var(--rn-font-mono,monospace);color:var(--rn-text-muted);
+  border:1px solid var(--rn-edge);border-radius:6px;padding:6px 8px}
 #tt-search .res{padding:10px 0 4px;display:flex;flex-direction:column;gap:14px;max-width:720px}
-#tt-search .msg{margin:0;padding:8px 4px;font-size:18px;color:var(--rn-text-muted,#9aa6a9)}
+#tt-search .msg{margin:0;padding:8px 4px;font-size:18px;color:var(--rn-text-muted)}
 #tt-search .grp h3{display:flex;justify-content:space-between;margin:0;padding-bottom:4px;font:600 16px/1.3 var(--rn-font-body,system-ui,sans-serif);
-  color:var(--rn-text-muted,#9aa6a9);border-bottom:1px solid var(--rn-edge,#252D30)}
+  color:var(--rn-text-muted);border-bottom:1px solid var(--rn-edge)}
 #tt-search .hit{display:block;width:100%;min-height:56px;text-align:left;background:none;border:0;
-  border-bottom:1px solid var(--rn-edge,#252D30);padding:10px 4px;color:var(--rn-text,#eee);font:400 18px/1.3 var(--rn-font-body,system-ui,sans-serif);cursor:pointer}
-#tt-search .hit:hover,#tt-search .hit[aria-selected=true]{background:var(--rn-select,#0A3326)}
-#tt-search .hit:focus-visible{outline:2px solid var(--rn-accent,#17B886);outline-offset:-2px}
+  border-bottom:1px solid var(--rn-edge);padding:10px 4px;color:var(--rn-text);font:400 18px/1.3 var(--rn-font-body,system-ui,sans-serif);cursor:pointer}
+#tt-search .hit:hover,#tt-search .hit[aria-selected=true]{background:var(--rn-select)}
+#tt-search .hit:focus-visible{outline:2px solid var(--rn-accent);outline-offset:-2px}
 #tt-search .hit b{font-weight:600;display:block;overflow-wrap:anywhere}
-#tt-search .hit mark{background:none;color:var(--rn-accent,#17B886);font-weight:700}
-#tt-search .hit small{display:block;font-size:15px;color:var(--rn-text-muted,#9aa6a9);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tt-search .hit mark{background:none;color:var(--rn-accent);font-weight:700}
+#tt-search .hit small{display:block;font-size:15px;color:var(--rn-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:719px){#tt-search .mark,#tt-search kbd{display:none}#tt-search .sbox{min-width:0}}`;
 
   const norm = s => String(s == null ? '' : s).normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();

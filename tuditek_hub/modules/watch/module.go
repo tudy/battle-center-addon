@@ -1,4 +1,4 @@
-// Package watch serves the hub's side of the Fenix 8 watch contract (contract/watch, version 5): the snapshot the
+// Package watch serves the hub's side of the Fenix 8 watch contract (contract/watch, version 7): the snapshot the
 // watch shows (GET /v1/watch) and the presses it sends (POST /v1/watch/press). Routine presses go through
 // routines.Press, the routines module's own action; an action press runs the current step's own action through the door.
 package watch
@@ -199,7 +199,65 @@ func (m *mod) snapshot(w http.ResponseWriter, r *http.Request) {
 		reply(w, nil, err)
 		return
 	}
+	if err := fit(&snap); err != nil {
+		reply(w, nil, err)
+		return
+	}
 	reply(w, snap, nil)
+}
+
+// Snapshot size rule (contract/watch v7): Background.exit refuses about 8 KB, so the snapshot stays under 6000 bytes.
+const (
+	maxSnapshotBytes = 6000
+	maxSteps         = 12
+	maxText          = 32
+)
+
+func cut(s string) string {
+	if r := []rune(s); len(r) > maxText {
+		return string(r[:maxText])
+	}
+	return s
+}
+
+// fit shrinks snap to the size rule: steps before the current one go, at most maxSteps remain, step titles and action
+// labels are cut to maxText characters, then weather.summary goes, then steps from the end (the current one stays).
+func fit(snap *snapshot) error {
+	if r := snap.Routine; r != nil {
+		from := 0
+		for i, st := range r.Steps {
+			if r.CurrentStepID != nil && st.ID == *r.CurrentStepID {
+				from = i
+			}
+		}
+		r.Steps = r.Steps[from:]
+		if len(r.Steps) > maxSteps {
+			r.Steps = r.Steps[:maxSteps]
+		}
+		for i := range r.Steps {
+			r.Steps[i].Title = cut(r.Steps[i].Title)
+			for j := range r.Steps[i].Actions {
+				r.Steps[i].Actions[j].Label = cut(r.Steps[i].Actions[j].Label)
+			}
+		}
+	}
+	for dropped := false; ; {
+		b, err := json.Marshal(snap)
+		if err != nil {
+			return err
+		}
+		if len(b) <= maxSnapshotBytes {
+			return nil
+		}
+		switch {
+		case !dropped && snap.Weather != nil:
+			snap.Weather.Summary, dropped = "", true
+		case snap.Routine != nil && len(snap.Routine.Steps) > 1:
+			snap.Routine.Steps = snap.Routine.Steps[:len(snap.Routine.Steps)-1]
+		default:
+			return nil // nothing left to cut
+		}
+	}
 }
 
 // dueWithin is how soon a routine's scheduled start must be to show as Starting soon (contract/watch v6).
