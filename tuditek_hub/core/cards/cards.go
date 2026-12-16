@@ -39,6 +39,7 @@ type Card struct {
 	Kind      string   `json:"kind"`
 	Lane      string   `json:"lane"`
 	Title     string   `json:"title"`
+	Source    string   `json:"source,omitempty"` // where the card comes from ("Laundry"); the apps show it after the lane
 	Body      string   `json:"body"`
 	Items     []Item   `json:"items"`
 	Actions   []Action `json:"actions"`

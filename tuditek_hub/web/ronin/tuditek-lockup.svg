@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 290 82" width="290" height="82" role="img" aria-label="TUDITEK">
+<!-- TUDITEK lockup, Phthalo Void. Lifted from project files ronin-tv/src/core.js (helmet) and core.css (.wmk plate). Font: Space Grotesk 700. -->
+<defs><pattern id="tl" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="1" fill="#000" opacity=".1"/></pattern></defs>
+<svg x="12" y="12" width="58" height="58" viewBox="10 3 80 80" aria-hidden="true"><defs><filter id="hb" x="-60%" y="-120%" width="220%" height="340%"><feGaussianBlur stdDeviation="2.2"/></filter><linearGradient id="hv"><stop offset="0" stop-color="#0F7A59"/><stop offset=".45" stop-color="#3FDDA8"/><stop offset="1" stop-color="#17B886"/></linearGradient><linearGradient id="hh" x1=".1" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#46524F"/><stop offset=".4" stop-color="#232A29"/><stop offset="1" stop-color="#070909"/></linearGradient></defs>
+ <path d="M63 18L71 6.5" stroke="#050707" stroke-width="3.2" stroke-linecap="round"/><path d="M63 18L71 6.5" stroke="#3A4542" stroke-width="1.4" stroke-linecap="round"/><circle cx="71.5" cy="6" r="5" fill="#FF8A3D" opacity=".3" filter="url(#hb)"/><circle cx="71.5" cy="6" r="2.5" fill="#FF8A3D"/>
+ <path d="M27 31L37 17H63L73 31L76 57L67 75L57 82H43L33 75L24 57z" fill="url(#hh)"/><path d="M37 17H63L70 29H30z" fill="#fff" opacity=".06"/><path d="M24 57L27 31L37 17" stroke="#17B886" stroke-width="1.5" fill="none"/>
+ <path d="M22 40H78L73 55H27z" fill="#020303"/><path d="M29 44.5H71L68.5 50.5H31.5z" fill="url(#hv)" filter="url(#hb)" opacity=".85"/><path d="M29 44.5H71L68.5 50.5H31.5z" fill="url(#hv)"/>
+ <path d="M36 61H64L62 72L56 77H44L38 72z" fill="#050707" stroke="#1C2322" stroke-width=".6"/><path d="M41 64.5H59M41 68H59M43 71.5H57" stroke="#3A4542" stroke-width=".6"/></svg>
+<text x="84" y="55" font-family="Space Grotesk" font-weight="700" font-size="40" letter-spacing="2.4" fill="#ECF1EF">TUDI</text>
+<path id="pl" d="M186 16.2H266.7L277.1 26.6V65.8H196.4L186 55.4z" fill="#17B886"/><path d="M186 16.2H266.7L277.1 26.6V65.8H196.4L186 55.4z" fill="url(#tl)"/>
+<text x="194" y="55" font-family="Space Grotesk" font-weight="700" font-size="40" letter-spacing="2" fill="#00140C">TEK</text>
+</svg>

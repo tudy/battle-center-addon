@@ -9,5 +9,7 @@ if [ ! -e "$KEY" ]; then
 fi
 [ -n "$KEY_ONLY" ] && exit 0
 export KEY_PATH="$KEY"
+# HB14: the shadow hub Preview builds talk to (a copy of the data, actions only logged).
+export SHADOW_PORT="${SHADOW_PORT:-8096}"
 export HUB_PAGES_DIR="${HUB_PAGES_DIR:-/share/tuditek/boards}"
 exec "$HUB"

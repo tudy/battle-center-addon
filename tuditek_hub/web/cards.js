@@ -35,7 +35,8 @@
     const o = opts || {};
     const art = el('article', 'rn-panel card kind-' + card.kind);
     art.dataset.id = card.id;
-    art.append(el('span', 'rn-label', (card.lane === 'now' ? 'Now' : card.lane === 'today' ? 'Today' : 'Log') + ' · ' + card.kind));
+    const lane = card.lane === 'now' ? 'Now' : card.lane === 'today' ? 'Today' : 'Log';
+    art.append(el('span', 'rn-label', card.source ? lane + ' · ' + card.source : lane));
     if (card.untrusted) art.append(el('p', 'outside', 'From outside the hub'));
     art.append(el('h2', 'rn-title', card.title));
     if (card.kind === 'message' || card.body) art.append(el('p', 'body', card.body));

@@ -16,10 +16,38 @@ import (
 	"github.com/tudy/tuditek-hub/core/actions"
 )
 
-// allowed is the contract's list (contract/routines/README.md). Locks and alarm panels are never here.
+// allowed is the exact list of "domain.service" pairs a phone key may call (contract/routines/README.md).
+// Locks, alarm panels, heating and scripts are never here.
 var allowed = map[string]bool{
-	"light": true, "scene": true, "switch": true, "fan": true, "media_player": true, "vacuum": true,
-	"cover": true, "input_boolean": true, "script": true, "button": true, "climate": true,
+	"light.turn_on": true, "light.turn_off": true, "light.toggle": true,
+	"scene.turn_on":  true,
+	"switch.turn_on": true, "switch.turn_off": true, "switch.toggle": true,
+	"fan.turn_on": true, "fan.turn_off": true, "fan.toggle": true,
+	"media_player.media_play_pause": true, "media_player.media_play": true, "media_player.media_pause": true,
+	"media_player.turn_on": true, "media_player.turn_off": true, "media_player.media_stop": true,
+	"media_player.volume_set": true, "media_player.volume_mute": true,
+	"vacuum.start": true, "vacuum.return_to_base": true,
+	"cover.open_cover": true, "cover.close_cover": true, "cover.stop_cover": true,
+	"input_boolean.turn_on": true, "input_boolean.turn_off": true, "input_boolean.toggle": true,
+	"button.press": true,
+}
+
+// deskOnly is what a phone key never runs, whatever the service: all heating and scripts (heating and
+// anything that runs while away need the owner at the desk), plus the Dyson fan heater (deskEntity).
+var deskOnly = map[string]bool{"climate": true, "script": true}
+var deskEntity = map[string]bool{"fan.master_bedroom": true}
+
+// targetKeys are data keys that would widen a call to other entities, so the door refuses them.
+var targetKeys = []string{"entity_id", "area_id", "device_id", "floor_id", "label_id"}
+
+// listedDomain says whether the picker shows a domain: a phone key may call one of its services.
+func listedDomain(domain string) bool {
+	for pair := range allowed {
+		if strings.HasPrefix(pair, domain+".") {
+			return true
+		}
+	}
+	return false
 }
 
 const catalogTTL = 60 * time.Second
@@ -119,7 +147,7 @@ func (c *Client) Entities() ([]Entity, error) {
 	out := []Entity{}
 	for _, s := range states {
 		domain, _, ok := strings.Cut(s.EntityID, ".")
-		if !ok || !allowed[domain] {
+		if !ok || !listedDomain(domain) || deskEntity[s.EntityID] {
 			continue
 		}
 		name := s.Attributes.Name
@@ -144,15 +172,29 @@ func Register(reg *actions.Registry, c *Client) {
 		if err := json.Unmarshal(raw, &a); err != nil {
 			return err
 		}
-		if !allowed[a.Domain] {
-			return fmt.Errorf("domain %q is not allowed", a.Domain)
+		if deskOnly[a.Domain] {
+			return fmt.Errorf("%s is desk only: not run from a phone", a.Domain)
 		}
-		if a.Service == "" {
-			return fmt.Errorf("service is required")
+		if !allowed[a.Domain+"."+a.Service] {
+			return fmt.Errorf("service %s.%s is not allowed", a.Domain, a.Service)
 		}
 		for _, id := range a.EntityID {
 			if !strings.HasPrefix(id, a.Domain+".") {
 				return fmt.Errorf("entity %q is not in domain %q", id, a.Domain)
+			}
+			if deskEntity[id] {
+				return fmt.Errorf("%s is desk only: not run from a phone", id)
+			}
+		}
+		if len(a.Data) > 0 {
+			var d map[string]json.RawMessage
+			if err := json.Unmarshal(a.Data, &d); err != nil {
+				return err
+			}
+			for _, k := range targetKeys {
+				if _, ok := d[k]; ok {
+					return fmt.Errorf("data.%s is not allowed: name the entities in entityId", k)
+				}
 			}
 		}
 		return c.CallService(a.Domain, a.Service, a.EntityID, a.Data)
