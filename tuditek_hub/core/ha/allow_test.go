@@ -9,41 +9,38 @@ import (
 	"time"
 )
 
-// TestAllowListThroughTheDoor: a phone key runs exact house services only; heating, scripts and the
-// Dyson heater are desk only; entity, area and device ids in data are refused.
-func TestAllowListThroughTheDoor(t *testing.T) {
+// TestPhoneKeyRunsEverythingItCould: a phone key runs heating, a fan heater, a script and an area
+// command, as it did before SC2 (undone by SC2b). Each must reach Home Assistant.
+func TestPhoneKeyRunsEverythingItCould(t *testing.T) {
 	f, _, reg, _ := setup(t)
 	srv := door(t, reg)
 	now := time.Now().UnixMilli()
 
-	cases := []struct{ name, args, status string }{
-		{"light toggle passes", `{"domain":"light","service":"toggle","entityId":["light.kitchen"]}`, "done"},
-		{"heat from a phone key is refused", `{"domain":"climate","service":"set_temperature","entityId":["climate.master_bedroom"],"data":{"temperature":21}}`, "refused"},
-		{"dyson fan heater is desk only", `{"domain":"fan","service":"turn_on","entityId":["fan.master_bedroom"]}`, "refused"},
-		{"script is desk only", `{"domain":"script","service":"turn_on","entityId":["script.morning"]}`, "refused"},
-		{"service not on the list", `{"domain":"light","service":"reset","entityId":["light.kitchen"]}`, "refused"},
-		{"entity_id in data is refused", `{"domain":"light","service":"turn_on","entityId":["light.kitchen"],"data":{"entity_id":"all"}}`, "refused"},
-		{"area_id in data is refused", `{"domain":"light","service":"turn_on","entityId":["light.kitchen"],"data":{"area_id":"kitchen"}}`, "refused"},
-		{"device_id in data is refused", `{"domain":"light","service":"turn_on","entityId":["light.kitchen"],"data":{"device_id":"abc"}}`, "refused"},
-		{"floor_id in data is refused", `{"domain":"light","service":"turn_on","entityId":["light.kitchen"],"data":{"floor_id":"up"}}`, "refused"},
-		{"label_id in data is refused", `{"domain":"light","service":"turn_on","entityId":["light.kitchen"],"data":{"label_id":"all"}}`, "refused"},
-		{"all as entity is refused", `{"domain":"light","service":"turn_on","entityId":["all"]}`, "refused"},
+	cases := []struct{ name, args, call string }{
+		{"Ecobee heat", `{"domain":"climate","service":"set_temperature","entityId":["climate.ecobee"],"data":{"temperature":21}}`, "POST /services/climate/set_temperature"},
+		{"Dyson fan heater on Auto", `{"domain":"fan","service":"turn_on","entityId":["fan.master_bedroom"],"data":{"preset_mode":"Auto"}}`, "POST /services/fan/turn_on"},
+		{"script", `{"domain":"script","service":"turn_on","entityId":["script.morning"]}`, "POST /services/script/turn_on"},
+		{"area off", `{"domain":"light","service":"turn_off","entityId":["light.kitchen"],"data":{"area_id":"kitchen"}}`, "POST /services/light/turn_off"},
 	}
 	for i, c := range cases {
-		body := fmt.Sprintf(`{"key":"sc2-%d","kind":"ha.service","issuedAt":%s,"device":"tab","args":%s}`, i, itoa(now), c.args)
+		body := fmt.Sprintf(`{"key":"sc2b-%d","kind":"ha.service","issuedAt":%d,"device":"tab","args":%s}`, i, now, c.args)
 		r, err := http.Post(srv.URL+"/v1/actions", "application/json", strings.NewReader(body))
 		if err != nil {
 			t.Fatal(err)
 		}
 		got, _ := io.ReadAll(r.Body)
 		r.Body.Close()
-		if !strings.Contains(string(got), `"status":"`+c.status+`"`) {
-			t.Fatalf("%s: result = %s, want status %s", c.name, got, c.status)
+		if !strings.Contains(string(got), `"status":"done"`) {
+			t.Fatalf("%s: result = %s, want done", c.name, got)
 		}
 	}
 
-	// only the light toggle reached Home Assistant
-	if len(f.calls) != 1 || !strings.Contains(f.calls[0], "POST /services/light/toggle") {
-		t.Fatalf("calls = %q, want only the light toggle", f.calls)
+	if len(f.calls) != len(cases) {
+		t.Fatalf("calls = %q, want %d", f.calls, len(cases))
+	}
+	for i, c := range cases {
+		if !strings.HasPrefix(f.calls[i], c.call) {
+			t.Fatalf("%s: call = %q, want prefix %q", c.name, f.calls[i], c.call)
+		}
 	}
 }

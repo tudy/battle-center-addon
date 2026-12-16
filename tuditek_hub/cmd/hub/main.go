@@ -176,6 +176,10 @@ func wire(c cfg, s *store.Store, reg, act *actions.Registry, devices *auth.Devic
 	cardReg.Register(mode.Source(s))
 	cardReg.Register(routines.Cards(s))
 	feed.Routes(mux, fd)
+	sweep.Routes(mux, c.Backup) // BK1: GET /v1/health
+	if err := sweep.WatchMissing(fd, c.Backup, time.Now()); err != nil {
+		log.Printf("backup watch: %v", err)
+	}
 	mode.Routes(mux, s)
 	routines.Routes(mux, s)
 	watch.Routes(mux, s, door, fd, house)   // WT2: the watch snapshot and presses, behind the device-key door
