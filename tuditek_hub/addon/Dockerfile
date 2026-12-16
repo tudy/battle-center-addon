@@ -9,5 +9,5 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/hub ./cmd/hub
 FROM alpine:3.20
 COPY --from=build /out/hub /usr/local/bin/hub
 COPY addon/run.sh /usr/local/bin/run.sh
-EXPOSE 8097
+EXPOSE 8097 8096
 CMD ["sh", "/usr/local/bin/run.sh"]

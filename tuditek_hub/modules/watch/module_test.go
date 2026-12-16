@@ -347,3 +347,37 @@ func TestSnapshotStartingSoon(t *testing.T) {
 		t.Fatalf("step actions: %+v", acts)
 	}
 }
+
+// A 40-step routine with 3 long-named actions a step comes out under the 6000-byte cap, current step kept (contract v7).
+func TestSnapshotFitsBackgroundCap(t *testing.T) {
+	s := open(t)
+	var cs []store.Change
+	put := func(tbl, id string, v any) {
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cs = append(cs, store.Change{Table: tbl, ID: id, UpdatedAt: base, DeviceID: "test", Data: b})
+	}
+	put("routines", "big", routines.Routine{ID: "big", Name: "Big", Color: "teal", Mode: "timed", Owner: "tudy"})
+	for i := 0; i < 40; i++ {
+		put("steps", fmt.Sprintf("b%02d", i), routines.Step{ID: fmt.Sprintf("b%02d", i), RoutineID: "big", Order: i,
+			Name: fmt.Sprintf("Step %d with a very long title that must be cut down", i), Seconds: 60, MinSeconds: 60,
+			Actions: []routines.Action{{Phase: "start", Kind: "lights.off.in.the.whole.big.house.now"}, {Phase: "end", Kind: "tv.on"}, {Phase: "end", Kind: "lights.off"}}})
+	}
+	cur := "b05"
+	put("runs", "r", routines.Run{ID: "r", RoutineID: "big", Date: "2026-12-16", StartedAt: base, Device: "test", CurrentStepID: &cur, StepStartedAt: base})
+	if _, err := s.Add(cs); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	rig(t, s, time.UnixMilli(base+1000)).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/watch", nil))
+	var snap snapshot
+	if err := json.Unmarshal(rec.Body.Bytes(), &snap); err != nil {
+		t.Fatal(err)
+	}
+	st := snap.Routine.Steps
+	if rec.Body.Len() >= 6000 || len(st) != 12 || st[0].ID != "b05" || len([]rune(st[0].Title)) != 32 || len([]rune(st[0].Actions[0].Label)) != 32 {
+		t.Fatalf("size %d, steps %d, first %+v", rec.Body.Len(), len(st), st[0])
+	}
+}
