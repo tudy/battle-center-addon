@@ -1,0 +1,76 @@
+# Lands a pull request by itself on GitHub's Linux runner: title and guard, the check, then a squash merge.
+# The PC build service still builds every branch and merges what is green too: whichever is green first lands, so when
+# GitHub's free minutes run out (spending limit $0, jobs stop starting) the PC carries on alone with no change.
+# Minutes: about 1 (go build and vet of the three add-ons; this repository is public, so its minutes are free) a run. Body edits, drafts, SPIKE titles and other branches start no job.
+name: land
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+permissions:
+  contents: write
+  pull-requests: read
+jobs:
+  land:
+    if: >-
+      !github.event.pull_request.draft
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && startsWith(github.event.pull_request.head.ref, 'claude/')
+      && github.event.pull_request.base.ref == 'main'
+      && !startsWith(github.event.pull_request.title, 'SPIKE')
+      && (github.event.action != 'edited' || github.event.changes.title != null)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A new push replaces the running check (job level, so a skipped body-edit run cancels nothing).
+    concurrency:
+      group: land-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      # Lands only a pull request whose title names a row id ("WB1c: ...", "CHECK WB1c: ...", "WB1c CHECK: ...") or starts
+      # with PLAN. Files that change the rules need CHECK, CONTRACT or PLAN in the title (project rule 4). The title goes
+      # through an environment variable, never into a shell line.
+      - name: Title and guard
+        id: gate
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          PR: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          land=false
+          if printf '%s' "$TITLE" | grep -qE '^((CONTRACT|CHECK|PLAN) )*[A-Z][A-Za-z]*[0-9][A-Za-z0-9]*( (CONTRACT|CHECK|PLAN))*:' \
+             || printf '%s' "$TITLE" | grep -qE '^PLAN\b'; then land=true
+          else echo "::warning::Not landed by GitHub: the title must start with a row id, e.g. 'WB1c: ...' or 'CHECK WB1c: ...'."; fi
+          rules=$(gh api "repos/${{ github.repository }}/pulls/$PR/files?per_page=100" --jq '.[].filename' \
+            | grep -E '^(\.github/|tools/(check|guard)\.sh$|packages\.json$|contract/|tests/contract/|docs/(CONTRACTS|SCOPE)\.md$)' || true)
+          if [ -n "$rules" ] && ! printf '%s' "$TITLE" | grep -qE '\b(CHECK|CONTRACT|PLAN)\b'; then
+            echo "::error::These files change the rules, so the title needs CHECK, CONTRACT or PLAN: $(echo $rules)"; exit 1
+          fi
+          echo "land=$land" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: tuditek_hub/go.mod
+          cache-dependency-path: '*/go.sum'
+      # These folders are copies: their tests run in their source repositories (tuditek-hub, battle-center/addon), where the
+      # contract cases they read live. Here every add-on must build and pass go vet (which compiles the tests too).
+      - name: Check
+        run: |
+          fail=0
+          for m in */go.mod; do d=$(dirname "$m"); echo "== $d"; (cd "$d" && go build ./... && go vet ./...) || fail=1; done
+          exit $fail
+      # Squash-merges the commit that was checked (sha: GitHub refuses if the branch moved) and deletes the branch, so
+      # the PC build service drops it from its queue. If the PC landed it first, that counts as landed.
+      - name: Land
+        if: steps.gate.outputs.land == 'true'
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          REF: ${{ github.event.pull_request.head.ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          r=${{ github.repository }}
+          if ! gh api -X PUT "repos/$r/pulls/$PR/merge" -f merge_method=squash -f sha="$SHA" >/dev/null; then
+            [ "$(gh api "repos/$r/pulls/$PR" --jq .merged)" = true ] || { echo "::error::Green but GitHub would not merge (behind or conflicting with main). The PC build service brings it up to date and lands it."; exit 1; }
+          fi
+          gh api -X DELETE "repos/$r/git/refs/heads/$REF" >/dev/null 2>&1 || true
