@@ -1,7 +1,7 @@
 # Lands a pull request by itself on GitHub's Linux runner: title and guard, the check, then a squash merge.
 # The PC build service still builds every branch and merges what is green too: whichever is green first lands, so when
 # GitHub's free minutes run out (spending limit $0, jobs stop starting) the PC carries on alone with no change.
-# Minutes: about 1 (Go tests of the three add-ons; this repository is public, so its minutes are free) a run. Body edits, drafts, SPIKE titles and other branches start no job.
+# Minutes: about 1 (go build and vet of the three add-ons; this repository is public, so its minutes are free) a run. Body edits, drafts, SPIKE titles and other branches start no job.
 name: land
 on:
   pull_request:
@@ -52,10 +52,12 @@ jobs:
         with:
           go-version-file: tuditek_hub/go.mod
           cache-dependency-path: '*/go.sum'
+      # These folders are copies: their tests run in their source repositories (tuditek-hub, battle-center/addon), where the
+      # contract cases they read live. Here every add-on must build and pass go vet (which compiles the tests too).
       - name: Check
         run: |
           fail=0
-          for m in */go.mod; do d=$(dirname "$m"); echo "== $d"; (cd "$d" && go vet ./... && go test ./...) || fail=1; done
+          for m in */go.mod; do d=$(dirname "$m"); echo "== $d"; (cd "$d" && go build ./... && go vet ./...) || fail=1; done
           exit $fail
       # Squash-merges the commit that was checked (sha: GitHub refuses if the branch moved) and deletes the branch, so
       # the PC build service drops it from its queue. If the PC landed it first, that counts as landed.

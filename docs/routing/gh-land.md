@@ -1,1 +1,1 @@
-- CHECK (2026-12-16): pull requests land by themselves on GitHub (.github/workflows/land.yml) after go vet and go test of every add-on.
+- CHECK (2026-12-16): pull requests land by themselves on GitHub (.github/workflows/land.yml) after go build and go vet of every add-on (the tests run in the source repositories).
