@@ -8,6 +8,7 @@ arch:
 init: false
 map:
   - addon_config:rw
+  - share:rw
 startup: services
 ports:
   8097/tcp: 8097

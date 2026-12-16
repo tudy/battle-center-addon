@@ -9,4 +9,5 @@ if [ ! -e "$KEY" ]; then
 fi
 [ -n "$KEY_ONLY" ] && exit 0
 export KEY_PATH="$KEY"
+export HUB_PAGES_DIR="${HUB_PAGES_DIR:-/share/tuditek/boards}"
 exec "$HUB"
