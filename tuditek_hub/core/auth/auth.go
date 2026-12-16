@@ -42,7 +42,15 @@ type record struct {
 	Hash    string `json:"hash"`
 	Created int64  `json:"created"`
 	Revoked bool   `json:"revoked,omitempty"`
+	// ReadOnly keys open only the GET routes in readOnlyRoutes (a house display, e.g. Home Assistant).
+	ReadOnly bool `json:"readOnly,omitempty"`
 }
+
+// readOnlyRoutes are the only requests a read-only key may make.
+var readOnlyRoutes = map[string]bool{"/v1/routines": true, "/v1/routines/current": true}
+
+// ReadOnlyAllows reports whether a read-only key may make request r.
+func ReadOnlyAllows(r *http.Request) bool { return r.Method == "GET" && readOnlyRoutes[r.URL.Path] }
 
 type file struct {
 	Devices        []record `json:"devices"`
@@ -58,10 +66,11 @@ type Devices struct {
 
 // Info is what the hub shows about a device. It never carries the key.
 type Info struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Created int64  `json:"created"`
-	Revoked bool   `json:"revoked"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Created  int64  `json:"created"`
+	Revoked  bool   `json:"revoked"`
+	ReadOnly bool   `json:"readOnly"`
 }
 
 // Open reads the device file at path; a missing file means no devices yet.
@@ -104,7 +113,14 @@ func random(n int) (string, error) {
 }
 
 // Enroll makes a key for a new device. The key is returned once and never stored in clear.
-func (d *Devices) Enroll(name string) (id, key string, err error) {
+func (d *Devices) Enroll(name string) (id, key string, err error) { return d.enroll(name, false) }
+
+// EnrollReadOnly makes a key that opens only the routes ReadOnlyAllows names.
+func (d *Devices) EnrollReadOnly(name string) (id, key string, err error) {
+	return d.enroll(name, true)
+}
+
+func (d *Devices) enroll(name string, readOnly bool) (id, key string, err error) {
 	if name = strings.TrimSpace(name); name == "" || len(name) > 80 {
 		return "", "", ErrBadName
 	}
@@ -121,7 +137,7 @@ func (d *Devices) Enroll(name string) (id, key string, err error) {
 			return "", "", ErrNameTaken
 		}
 	}
-	d.f.Devices = append(d.f.Devices, record{ID: id, Name: name, Hash: hash(key), Created: time.Now().Unix()})
+	d.f.Devices = append(d.f.Devices, record{ID: id, Name: name, Hash: hash(key), Created: time.Now().Unix(), ReadOnly: readOnly})
 	if err := d.save(); err != nil {
 		d.f.Devices = d.f.Devices[:len(d.f.Devices)-1]
 		return "", "", err
@@ -182,13 +198,19 @@ func (d *Devices) match(key string) (record, bool) {
 	return got, ok
 }
 
+// ReadOnly reports whether key belongs to a live read-only device.
+func (d *Devices) ReadOnly(key string) bool {
+	r, ok := d.match(key)
+	return ok && r.ReadOnly
+}
+
 // List returns every device, revoked ones too, without keys.
 func (d *Devices) List() []Info {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	out := make([]Info, 0, len(d.f.Devices))
 	for _, r := range d.f.Devices {
-		out = append(out, Info{ID: r.ID, Name: r.Name, Created: r.Created, Revoked: r.Revoked})
+		out = append(out, Info{ID: r.ID, Name: r.Name, Created: r.Created, Revoked: r.Revoked, ReadOnly: r.ReadOnly})
 	}
 	return out
 }
@@ -243,7 +265,8 @@ func Routes(mux *http.ServeMux, d *Devices, setup string) {
 			return
 		}
 		var body struct {
-			Name string `json:"name"`
+			Name     string `json:"name"`
+			ReadOnly bool   `json:"readOnly"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil {
 			http.Error(w, err.Error(), 400)
@@ -253,7 +276,11 @@ func Routes(mux *http.ServeMux, d *Devices, setup string) {
 			http.Error(w, err.Error(), 422)
 			return
 		}
-		id, key, err := d.Enroll(body.Name)
+		enroll := d.Enroll
+		if body.ReadOnly {
+			enroll = d.EnrollReadOnly
+		}
+		id, key, err := enroll(body.Name)
 		if errors.Is(err, ErrNameTaken) {
 			http.Error(w, err.Error(), 409)
 			return

@@ -169,3 +169,20 @@ func TestWhoReturnsTheLiveDeviceOnly(t *testing.T) {
 		t.Fatal("Who(revoked key) reported a device")
 	}
 }
+
+func TestEnrollReadOnlyByRoute(t *testing.T) {
+	d, mux, _ := newHub(t)
+	w := do(mux, "POST", "/v1/devices", setup, `{"name":"house","readOnly":true}`)
+	if w.Code != 201 {
+		t.Fatalf("enrol read-only: %d %s", w.Code, w.Body)
+	}
+	var got struct{ Key string }
+	json.Unmarshal(w.Body.Bytes(), &got)
+	_, plain := enroll(t, mux, "phone")
+	if !d.ReadOnly(got.Key) || d.ReadOnly(plain) || !d.Check(got.Key) {
+		t.Fatal("read-only flag wrong")
+	}
+	if l := d.List(); !l[0].ReadOnly || l[1].ReadOnly {
+		t.Fatalf("list: %+v", l)
+	}
+}

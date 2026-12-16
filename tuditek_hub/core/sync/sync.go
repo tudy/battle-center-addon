@@ -136,6 +136,10 @@ func Routes(mux *http.ServeMux, s *store.Store, token, haURL string, devices *au
 			http.Error(w, "unauthorized", 401)
 			return
 		}
+		if devices != nil && devices.ReadOnly(auth.Bearer(r)) && !auth.ReadOnlyAllows(r) {
+			http.Error(w, "this key is read-only", 403)
+			return
+		}
 		mux.ServeHTTP(w, r)
 	})
 }

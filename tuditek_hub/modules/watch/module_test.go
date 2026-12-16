@@ -3,6 +3,7 @@ package watch
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -216,4 +217,133 @@ func equal(a, b []string) bool {
 		}
 	}
 	return true
+}
+
+// atMinute is today at the given minute after local midnight, the clock the schedule cases are read on.
+func atMinute(min int) time.Time {
+	n := time.Now()
+	return time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, n.Location()).Add(time.Duration(min) * time.Minute)
+}
+
+// TestDueSoonCases runs the "dueSoon" cases of contract/watch/cases.json through nextStart and dueSoon.
+func TestDueSoonCases(t *testing.T) {
+	raw, err := os.ReadFile("../../contract/watch/cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c struct {
+		DueSoon []struct {
+			Name                 string `json:"name"`
+			NowMinute            int    `json:"nowMinute"`
+			StartMinute          int    `json:"startMinute"`
+			ExpectSent           bool   `json:"expectSent"`
+			ExpectStartsAtMinute *int   `json:"expectStartsAtMinute"`
+		} `json:"dueSoon"`
+	}
+	if err := json.Unmarshal(raw, &c); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range c.DueSoon {
+		t.Run(tc.Name, func(t *testing.T) {
+			now := atMinute(tc.NowMinute)
+			scheds := []routines.Schedule{{ID: "x", RoutineID: "r", Time: fmt.Sprintf("%02d:%02d", tc.StartMinute/60, tc.StartMinute%60), Days: []int{1, 2, 3, 4, 5, 6, 7}}}
+			at, ok := nextStart(scheds, "r", now)
+			if tc.ExpectStartsAtMinute == nil {
+				if ok {
+					t.Fatalf("startsAt %v, want none", at)
+				}
+			} else if !ok || !at.Equal(atMinute(*tc.ExpectStartsAtMinute)) {
+				t.Fatalf("startsAt %v (found %v), want minute %d", at, ok, *tc.ExpectStartsAtMinute)
+			}
+			sent := dueSoon([]routines.Routine{{ID: "r"}}, scheds, now) != nil
+			if sent != tc.ExpectSent {
+				t.Fatalf("sent %v, want %v", sent, tc.ExpectSent)
+			}
+		})
+	}
+}
+
+// TestStepActionCases runs the "stepActions" cases through routineFor: each action keeps its index and gets its label.
+func TestStepActionCases(t *testing.T) {
+	raw, err := os.ReadFile("../../contract/watch/cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c struct {
+		StepActions []struct {
+			Name    string `json:"name"`
+			Actions []struct {
+				Phase string `json:"phase"`
+				Kind  string `json:"kind"`
+			} `json:"actions"`
+			Expect []struct {
+				Index int    `json:"index"`
+				Label string `json:"label"`
+			} `json:"expect"`
+		} `json:"stepActions"`
+	}
+	if err := json.Unmarshal(raw, &c); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range c.StepActions {
+		t.Run(tc.Name, func(t *testing.T) {
+			st := routines.Step{ID: "s1", RoutineID: "r", Seconds: 60}
+			for _, a := range tc.Actions {
+				st.Actions = append(st.Actions, routines.Action{Phase: a.Phase, Kind: a.Kind})
+			}
+			got := routineFor(routines.Routine{ID: "r", Name: "R"}, []routines.Step{st}, nil, time.Now(), nil).Steps[0].Actions
+			if len(got) != len(tc.Expect) {
+				t.Fatalf("got %d actions, want %d", len(got), len(tc.Expect))
+			}
+			for i, want := range tc.Expect {
+				if got[i].Index != want.Index || got[i].Label != want.Label {
+					t.Fatalf("action %d: got %+v, want %+v", i, got[i], want)
+				}
+			}
+		})
+	}
+}
+
+// TestSnapshotStartingSoon: a routine due within 30 minutes with no run is sent as Starting soon (running false)
+// with its start, its mode and its steps' actions by index.
+func TestSnapshotStartingSoon(t *testing.T) {
+	s := open(t)
+	var cs []store.Change
+	put := func(tbl, id string, v any) {
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cs = append(cs, store.Change{Table: tbl, ID: id, UpdatedAt: base, DeviceID: "test", Data: b})
+	}
+	put("routines", "walk", routines.Routine{ID: "walk", Name: "Walk", Color: "teal", Mode: "flexible", Owner: "tudy"})
+	put("steps", "w1", routines.Step{ID: "w1", RoutineID: "walk", Order: 0, Name: "Out", Seconds: 600, MinSeconds: 600,
+		Actions: []routines.Action{{Phase: "start", Kind: "lights.off"}, {Phase: "end", Kind: "tv.on"}}})
+	put("schedules", "ws", routines.Schedule{ID: "ws", RoutineID: "walk", Time: "07:00", Days: []int{1, 2, 3, 4, 5, 6, 7}})
+	if _, err := s.Add(cs); err != nil {
+		t.Fatal(err)
+	}
+	mux := rig(t, s, atMinute(400)) // 06:40, twenty minutes before the start
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/watch", nil))
+	var snap struct {
+		Routine *struct {
+			Mode     string `json:"mode"`
+			Running  bool   `json:"running"`
+			StartsAt *int64 `json:"startsAt"`
+			Steps    []struct {
+				Actions []actionView `json:"actions"`
+			} `json:"steps"`
+		} `json:"routine"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &snap); err != nil {
+		t.Fatal(err)
+	}
+	r := snap.Routine
+	if r == nil || r.Running || r.Mode != "flexible" || r.StartsAt == nil || *r.StartsAt != atMinute(420).UnixMilli() {
+		t.Fatalf("starting soon: %s", rec.Body.String())
+	}
+	if acts := r.Steps[0].Actions; len(acts) != 2 || acts[0] != (actionView{0, "Lights off"}) || acts[1] != (actionView{1, "Tv on"}) {
+		t.Fatalf("step actions: %+v", acts)
+	}
 }

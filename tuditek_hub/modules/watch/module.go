@@ -59,17 +59,26 @@ type snapshot struct {
 	} `json:"home"`
 }
 
+// stepView is one step of the routine (contract/watch "Snapshot"). Actions keep their index in the step's actions.
 type stepView struct {
-	ID            string `json:"id"`
-	Title         string `json:"title"`
-	StartSeconds  int    `json:"startSeconds"`
-	LengthSeconds int    `json:"lengthSeconds"`
+	ID            string       `json:"id"`
+	Title         string       `json:"title"`
+	StartSeconds  int          `json:"startSeconds"`
+	LengthSeconds int          `json:"lengthSeconds"`
+	Actions       []actionView `json:"actions"`
+}
+
+type actionView struct {
+	Index int    `json:"index"`
+	Label string `json:"label"`
 }
 
 type routineView struct {
 	ID            string     `json:"id"`
 	Name          string     `json:"name"`
+	Mode          string     `json:"mode"`
 	Running       bool       `json:"running"`
+	StartsAt      *int64     `json:"startsAt"`
 	Steps         []stepView `json:"steps"`
 	CurrentStepID *string    `json:"currentStepId"`
 	StepStartedAt *int64     `json:"stepStartedAt"`
@@ -148,7 +157,8 @@ func knownRoutine(rts []routines.Routine, id string) bool {
 }
 
 func (m *mod) snapshot(w http.ResponseWriter, r *http.Request) {
-	now := m.now().UnixMilli()
+	nowT := m.now()
+	now := nowT.UnixMilli()
 	rts, err := load[routines.Routine](m.s, "routines")
 	if err != nil {
 		reply(w, nil, err)
@@ -164,6 +174,11 @@ func (m *mod) snapshot(w http.ResponseWriter, r *http.Request) {
 		reply(w, nil, err)
 		return
 	}
+	scheds, err := load[routines.Schedule](m.s, "schedules")
+	if err != nil {
+		reply(w, nil, err)
+		return
+	}
 	f, err := m.fd.Snapshot()
 	if err != nil {
 		reply(w, nil, err)
@@ -174,9 +189,11 @@ func (m *mod) snapshot(w http.ResponseWriter, r *http.Request) {
 	if run := current(rts, runs, now); run != nil {
 		for _, rt := range rts {
 			if rt.ID == run.RoutineID {
-				snap.Routine = routineFor(rt, steps, *run)
+				snap.Routine = routineFor(rt, steps, scheds, nowT, run)
 			}
 		}
+	} else if rt := dueSoon(rts, scheds, nowT); rt != nil {
+		snap.Routine = routineFor(*rt, steps, scheds, nowT, nil)
 	}
 	if err := fill(&snap, m.s, m.house, now); err != nil {
 		reply(w, nil, err)
@@ -185,9 +202,13 @@ func (m *mod) snapshot(w http.ResponseWriter, r *http.Request) {
 	reply(w, snap, nil)
 }
 
-// routineFor builds the running routine for the watch. Its clock is the run's step start plus the paused time
-// (contract rule 4), and the current step's length carries the run's extra seconds.
-func routineFor(rt routines.Routine, all []routines.Step, run routines.Run) *routineView {
+// dueWithin is how soon a routine's scheduled start must be to show as Starting soon (contract/watch v6).
+const dueWithin = 30 * time.Minute
+
+// routineFor builds the routine for the watch. With a run it is the running routine: its clock is the run's step
+// start plus the paused time (contract rule 4), and the current step's length carries the run's extra seconds.
+// With no run (nil) it is a routine Starting soon: running false, no step running.
+func routineFor(rt routines.Routine, all []routines.Step, scheds []routines.Schedule, nowT time.Time, run *routines.Run) *routineView {
 	mine := []routines.Step{}
 	for _, st := range all {
 		if st.RoutineID == rt.ID {
@@ -195,21 +216,97 @@ func routineFor(rt routines.Routine, all []routines.Step, run routines.Run) *rou
 		}
 	}
 	sort.SliceStable(mine, func(i, j int) bool { return mine[i].Order < mine[j].Order })
-	v := &routineView{ID: rt.ID, Name: rt.Name, Running: true, CurrentStepID: run.CurrentStepID, PausedAt: run.PausedAt, Steps: []stepView{}}
+	v := &routineView{ID: rt.ID, Name: rt.Name, Mode: rt.Mode, Running: run != nil, Steps: []stepView{}}
+	if at, ok := nextStart(scheds, rt.ID, nowT); ok {
+		ms := at.UnixMilli()
+		v.StartsAt = &ms
+	}
 	start := 0
 	for _, st := range mine {
 		length := st.Seconds
-		if run.CurrentStepID != nil && *run.CurrentStepID == st.ID {
+		if run != nil && run.CurrentStepID != nil && *run.CurrentStepID == st.ID {
 			length += run.ExtraSeconds
 		}
-		v.Steps = append(v.Steps, stepView{ID: st.ID, Title: st.Name, StartSeconds: start, LengthSeconds: length})
+		acts := []actionView{}
+		for i, a := range st.Actions {
+			acts = append(acts, actionView{Index: i, Label: actionLabel(a.Kind)})
+		}
+		v.Steps = append(v.Steps, stepView{ID: st.ID, Title: st.Name, StartSeconds: start, LengthSeconds: length, Actions: acts})
 		start += length
 	}
-	if run.CurrentStepID != nil {
-		at := run.StepStartedAt + int64(run.PausedSeconds)*1000
-		v.StepStartedAt = &at
+	if run != nil {
+		v.CurrentStepID, v.PausedAt = run.CurrentStepID, run.PausedAt
+		if run.CurrentStepID != nil {
+			at := run.StepStartedAt + int64(run.PausedSeconds)*1000
+			v.StepStartedAt = &at
+		}
 	}
 	return v
+}
+
+// dueSoon returns the routine whose next scheduled start is within dueWithin of now (the earliest start first), or nil.
+func dueSoon(rts []routines.Routine, scheds []routines.Schedule, nowT time.Time) *routines.Routine {
+	var best *routines.Routine
+	var bestAt time.Time
+	for i := range rts {
+		at, ok := nextStart(scheds, rts[i].ID, nowT)
+		if !ok || at.Sub(nowT) > dueWithin {
+			continue
+		}
+		if best == nil || at.Before(bestAt) {
+			best, bestAt = &rts[i], at
+		}
+	}
+	return best
+}
+
+// nextStart is the routine's next scheduled start today at or after now, read as HH:MM in now's zone; false if none.
+func nextStart(scheds []routines.Schedule, routineID string, nowT time.Time) (time.Time, bool) {
+	var best time.Time
+	found := false
+	for _, sc := range scheds {
+		if sc.RoutineID != routineID || !hasDay(sc.Days, isoDay(nowT)) {
+			continue
+		}
+		var h, mi int
+		if _, err := fmt.Sscanf(sc.Time, "%d:%d", &h, &mi); err != nil || h > 23 || mi > 59 {
+			continue
+		}
+		at := time.Date(nowT.Year(), nowT.Month(), nowT.Day(), h, mi, 0, 0, nowT.Location())
+		if at.Before(nowT) {
+			continue
+		}
+		if !found || at.Before(best) {
+			best, found = at, true
+		}
+	}
+	return best, found
+}
+
+// actionLabel names an action for the watch from its kind: "lights.off" is "Lights off".
+func actionLabel(kind string) string {
+	s := strings.ToLower(strings.ReplaceAll(kind, ".", " "))
+	if s == "" {
+		return ""
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// isoDay is the ISO weekday (Monday = 1, Sunday = 7). Mirrors modules/routines, whose copy is unexported.
+func isoDay(t time.Time) int {
+	if d := int(t.Weekday()); d != 0 {
+		return d
+	}
+	return 7
+}
+
+func hasDay(days []int, day int) bool {
+	for _, d := range days {
+		if d == day {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *mod) press(w http.ResponseWriter, r *http.Request) {
