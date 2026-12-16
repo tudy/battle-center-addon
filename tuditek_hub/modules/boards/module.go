@@ -160,8 +160,9 @@ func viewerOf(devices *auth.Devices, dir *people.Directory, header string) sync.
 	key, _ := strings.CutPrefix(header, "Bearer ")
 	if devices != nil && dir != nil {
 		if id, ok := devices.Who(key); ok {
-			p, _ := dir.ByDevice(id)
-			return sync.Viewer{Person: p.ID}
+			if p, ok := dir.ByDevice(id); ok { // a key with no person is the owner's own device (SC1)
+				return sync.Viewer{Person: p.ID}
+			}
 		}
 	}
 	return sync.Viewer{Household: true}

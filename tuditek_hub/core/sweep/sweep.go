@@ -65,6 +65,11 @@ func Check(storePath, backupDir string, key []byte, now time.Time) error {
 // Sweep runs Check and reports the result into Now: a failure posts an item, a pass clears one left by an earlier failure.
 func Sweep(f *feed.Feed, storePath, backupDir string, key []byte, now time.Time) error {
 	err := Check(storePath, backupDir, key, now)
+	if err == nil {
+		if perr := Prune(backupDir, keepBackups); perr != nil {
+			err = fmt.Errorf("prune old backups: %w", perr)
+		}
+	}
 	if rerr := record(backupDir, now, err); rerr != nil && err == nil {
 		err = rerr // a hub that cannot write its health note is not backing up either
 	}

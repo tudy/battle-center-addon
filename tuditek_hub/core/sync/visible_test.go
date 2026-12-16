@@ -140,3 +140,22 @@ func TestGetFiltersByDeviceKeyPerson(t *testing.T) {
 		t.Fatalf("household sees %q, want both", got)
 	}
 }
+
+// SC1: a device key enrolled for no person is the owner's own phone; it sees every row, as the shared token does.
+func TestDeviceKeyWithNoPersonIsHousehold(t *testing.T) {
+	dir := t.TempDir()
+	devices, _ := auth.Open(filepath.Join(dir, "devices.json"))
+	dirp, _ := people.Open(filepath.Join(dir, "people.json"))
+	_, key, _ := devices.Enroll("phone")
+	h := httptest.NewServer(Routes(http.NewServeMux(), newStore(t), "secret", "", devices, dirp))
+	defer h.Close()
+	body := `{"changes":[{"table":"tasks","id":"old","updatedAt":1,"deviceId":"p","data":{"title":"t"}}]}`
+	if r := do(t, "POST", h.URL+"/v1/changes", "Bearer secret", body); r.StatusCode != 200 {
+		t.Fatal(r.StatusCode)
+	}
+	var g struct{ Changes []store.Change }
+	json.NewDecoder(do(t, "GET", h.URL+"/v1/changes?since=0", "Bearer "+key, "").Body).Decode(&g)
+	if got := ids(g.Changes); got != "old" {
+		t.Fatalf("the owner's phone sees %q, want the household row", got)
+	}
+}
