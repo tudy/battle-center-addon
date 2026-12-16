@@ -1,0 +1,7 @@
+{
+  "complete": true,
+  "rows": [
+    {"key": "alpha", "cells": {"Name": "Alpha", "Qty": 2}},
+    {"key": "beta", "cells": {"Name": "Beta", "Qty": 5}}
+  ]
+}
