@@ -1,0 +1,49 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Example</title>
+<style>
+  body { margin: 0; padding: 16px; font: 18px/1.4 system-ui, sans-serif; background: #0b0f10; color: #e8eef0; }
+  .note { color: #9fb0b6; margin: 0 0 12px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 12px 8px; min-height: 56px; border-bottom: 1px solid #243036; }
+  th { color: #9fb0b6; font-size: 14px; font-weight: 600; }
+</style>
+<p class="note" id="note">Waiting for the board&hellip;</p>
+<div id="out"></div>
+<p class="note">Sample custom page. Replace it with the board's own page.</p>
+<script>
+  // The board screen sends the board's data by postMessage. Only the parent page is listened to, and nothing is sent back.
+  window.addEventListener('message', function (event) {
+    if (event.source !== window.parent || !event.data || event.data.type !== 'tt-board') return;
+    draw(event.data);
+  });
+
+  // Cells are drawn as text only, so a value from outside never runs as markup.
+  function draw(data) {
+    var note = document.getElementById('note');
+    var out = document.getElementById('out');
+    var columns = data.columns || [];
+    var rows = data.rows || [];
+    out.textContent = '';
+    note.textContent = rows.length ? rows.length + (rows.length === 1 ? ' row' : ' rows') : 'No rows yet.';
+    if (!rows.length) return;
+
+    var table = document.createElement('table');
+    var head = table.createTHead().insertRow();
+    columns.forEach(function (col) {
+      var th = document.createElement('th');
+      th.textContent = col.name;
+      head.appendChild(th);
+    });
+    var body = table.createTBody();
+    rows.slice().sort(function (a, b) { return a.order - b.order; }).forEach(function (row) {
+      var tr = body.insertRow();
+      columns.forEach(function (col) {
+        var v = row.cells ? row.cells[col.id] : null;
+        tr.insertCell().textContent = v == null ? '' : String(v);
+      });
+    });
+    out.appendChild(table);
+  }
+</script>
