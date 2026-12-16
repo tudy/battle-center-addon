@@ -1,0 +1,60 @@
+/* Ronin components for web pages, Home Assistant custom cards, the TV screen and mock-ups.
+   Needs dist/web/ronin.css. Uses role variables only, so every base works: pick one with data-base="<id>". */
+.rn,.rn *{box-sizing:border-box}
+.rn{background:var(--rn-surface);color:var(--rn-text);font:var(--rn-size-body)/1.5 var(--rn-font-body)}
+.rn-cut,.rn-panel,.rn-btn,.rn-chip,.rn-field{--k:var(--rn-chamfer-panel);clip-path:polygon(0 0,calc(100% - var(--k)) 0,100% var(--k),100% 100%,var(--k) 100%,0 calc(100% - var(--k)))}
+.rn-scan{position:relative}.rn-scan::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,var(--rn-scanline) 0 1px,transparent 1px 3px)}
+
+/* panel: a card; on a cut base the top-right cut is edged in accent and the bottom-left in attention */
+.rn-panel{border-radius:var(--rn-radius-panel);
+ background:linear-gradient(225deg,transparent calc(var(--k)*.7071 - 1px),var(--rn-accent) 0 calc(var(--k)*.7071 + .6px),transparent 0),
+  linear-gradient(45deg,transparent calc(var(--k)*.7071 - 1px),var(--rn-attention) 0 calc(var(--k)*.7071 + .6px),transparent 0),var(--rn-card);
+ border:1px solid var(--rn-line);padding:var(--rn-space-l)}
+.rn-label{font:600 var(--rn-size-label)/1.3 var(--rn-font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--rn-text-muted)}
+.rn-title{font:700 var(--rn-size-title)/1.2 var(--rn-font-display)}
+.rn-big{font:700 var(--rn-size-display)/1 var(--rn-font-display);text-shadow:calc(-1*var(--rn-chroma)) 0 var(--rn-attention),var(--rn-chroma) 0 var(--rn-support)}
+.rn-muted{color:var(--rn-text-muted)}
+
+/* buttons */
+.rn-btn{--k:var(--rn-chamfer-control);border-radius:var(--rn-radius-control);display:inline-flex;align-items:center;gap:8px;min-height:max(36px,var(--rn-touch));padding:0 16px;
+ border:1px solid var(--rn-edge);background:var(--rn-raised);color:var(--rn-text);font:500 var(--rn-size-control) var(--rn-font-body);cursor:pointer;transition:background var(--rn-fast)}
+.rn-btn:hover{background:var(--rn-raised-high)}
+.rn-btn:focus-visible{outline:2px solid var(--rn-attention);outline-offset:2px}
+.rn-btn.primary{background:var(--rn-accent);border-color:var(--rn-accent);color:var(--rn-on-accent);font-weight:700}
+.rn-btn.primary:hover{background:var(--rn-accent-hover)}.rn-btn.primary:active{background:var(--rn-accent-pressed)}
+.rn-btn.danger{background:var(--rn-danger);border-color:var(--rn-danger);color:var(--rn-surface);font-weight:700}
+
+/* chips and badges */
+.rn-chip{--k:var(--rn-chamfer-chip);border-radius:var(--rn-radius-chip);display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;
+ background:var(--rn-raised);color:var(--rn-text-muted);font:600 var(--rn-size-label) var(--rn-font-mono)}
+.rn-chip.on{background:var(--rn-accent);color:var(--rn-on-accent)}
+.rn-chip.hot{background:var(--rn-attention);color:var(--rn-on-attention)}
+.rn-dot{width:8px;height:8px;border-radius:var(--rn-radius-chip);background:var(--rn-accent);box-shadow:0 0 var(--rn-glow) var(--rn-accent);display:inline-block}
+
+/* toggle: <button class="rn-toggle" aria-pressed="true"> */
+.rn-toggle{width:48px;height:26px;border:1px solid var(--rn-edge);padding:0;background:var(--rn-raised);position:relative;cursor:pointer;flex:none;border-radius:var(--rn-radius-chip)}
+.rn-toggle::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;background:var(--rn-text-dim);transition:left var(--rn-fast);border-radius:var(--rn-radius-chip)}
+.rn-toggle[aria-pressed=true]{background:var(--rn-select);border-color:var(--rn-accent)}
+.rn-toggle[aria-pressed=true]::after{left:25px;background:var(--rn-accent);box-shadow:0 0 var(--rn-glow) var(--rn-accent)}
+
+/* meter: <div class="rn-meter" style="--v:62%"><i></i></div>, add .hot for the attention colour */
+.rn-meter{height:12px;background:var(--rn-line);border-radius:var(--rn-radius-chip);overflow:hidden}
+.rn-meter i{display:block;height:100%;width:var(--v,50%);background:var(--rn-meter);
+ -webkit-mask:repeating-linear-gradient(90deg,#000 0 6px,transparent 6px calc(6px + var(--rn-meter-gap)));mask:repeating-linear-gradient(90deg,#000 0 6px,transparent 6px calc(6px + var(--rn-meter-gap)))}
+.rn-meter.hot i{background:var(--rn-attention)}
+
+/* range slider: diamond handle when the base turns it */
+.rn-range{-webkit-appearance:none;appearance:none;width:100%;height:12px;background:linear-gradient(90deg,var(--rn-accent) var(--v,50%),var(--rn-line) 0);outline:none;border-radius:var(--rn-radius-chip)}
+.rn-range::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;background:var(--rn-text);transform:rotate(var(--rn-thumb-turn));border-radius:var(--rn-radius-chip);box-shadow:0 0 0 2px var(--rn-accent),0 0 var(--rn-glow) var(--rn-accent)}
+.rn-range::-moz-range-thumb{width:18px;height:18px;border:0;background:var(--rn-text);transform:rotate(var(--rn-thumb-turn));border-radius:var(--rn-radius-chip)}
+
+/* fields */
+.rn-field{--k:var(--rn-chamfer-control);border-radius:var(--rn-radius-control);height:max(38px,var(--rn-touch));width:100%;padding:0 12px;background:var(--rn-raised);border:1px solid var(--rn-edge);color:var(--rn-text);font:var(--rn-size-control) var(--rn-font-body)}
+.rn-field:focus{outline:none;border-color:var(--rn-accent)}
+
+/* navigation rail item: <a class="rn-rail" aria-current="page"> */
+.rn-rail{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;color:var(--rn-text-muted);font:500 var(--rn-size-label) var(--rn-font-body);text-decoration:none}
+.rn-rail[aria-current=page]{background:var(--rn-select);color:var(--rn-accent);box-shadow:inset 3px 0 0 var(--rn-accent)}
+
+
+@media(prefers-reduced-motion:reduce){.rn *{animation:none!important;transition:none!important}}

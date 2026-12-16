@@ -1,0 +1,53 @@
+/* The routine player (Runway). Ronin tokens only; body 18 px, nothing under 14 px, every control at least 56 px.
+   The countdown is the big number; on a wide screen the player takes the full width and the list sits beside it. */
+.pl{position:fixed;inset:0;z-index:50;background:var(--rn-void,#000);color:var(--rn-text);overflow-y:auto}
+.pl-panel{max-width:720px;margin:0 auto;padding:16px 16px 32px;display:grid;gap:16px;min-height:100%;align-content:start}
+.pl-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.pl-top .rn-title{font-size:26px;margin:0}
+.pl-name{font-size:18px;color:var(--rn-text-muted)}
+.pl-top .rn-btn{min-height:56px}
+.pl .mono{font-family:var(--rn-font-mono,monospace)}
+.pl-times{margin:0;font-size:16px;color:var(--rn-text-muted)}
+.pl-step{margin:0;font-size:28px;line-height:1.2}
+.pl-big{font-size:clamp(88px,24vw,150px);font-weight:700;line-height:1;letter-spacing:-2px;font-variant-numeric:tabular-nums}
+.pl-big.over{color:var(--rn-attention-text)}
+.pl-track{position:relative;height:12px;background:var(--rn-line);border-radius:var(--rn-radius-chip)}
+.pl-track i{position:absolute;inset:0 auto 0 0;height:100%;background:var(--rn-accent);border-radius:var(--rn-radius-chip)}
+.pl-slack{margin:0;font-size:18px;color:var(--rn-text-muted)}
+.pl-slack.ahead{color:var(--rn-accent-text)}
+.pl-slack.behind{color:var(--rn-attention-text)}
+.pl-slack[hidden]{display:none}
+.pl-body{display:grid;gap:16px}
+.pl-main,.pl-side{display:grid;gap:12px;align-content:start}
+.pl-list{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.pl-list li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--rn-line);font-size:18px}
+.pl-list li.now{color:var(--rn-accent-text);font-weight:700}
+.pl-list li.gone{color:var(--rn-text-dim);text-decoration:line-through}
+.pl-list .mono{color:var(--rn-text-muted)}
+.pl .chips{display:flex;flex-wrap:wrap;gap:8px}
+.pl .rn-chip{min-height:40px;font-size:16px;padding:0 12px}
+.pl-bottom{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:8px;position:sticky;bottom:0;padding:12px 0;background:var(--rn-void,#000)}
+.pl-bottom .rn-btn{justify-content:center;min-height:56px}
+.pl .notice{margin:0;font-size:18px;color:var(--rn-attention-text)}
+.pl-status{margin:0;font-size:18px;color:var(--rn-text-muted)}
+.pl-status .rn-btn{margin-left:8px}
+.pl-modes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pl-modes .rn-btn{justify-content:center;min-height:56px;font-size:16px;padding:0 8px}
+.pl-modes .rn-btn[aria-pressed="true"]{background:var(--rn-accent);color:var(--rn-on-accent);border-color:var(--rn-accent)}
+.pl-sheet{display:grid;gap:16px}
+.pl-control{display:grid;gap:8px}
+.pl-field{display:grid;gap:6px;font-size:18px;color:var(--rn-text-muted)}
+.pl-field .rn-field{color:var(--rn-text)}
+.pl-field input[type=range]{min-height:56px}
+.pl-big-small{font-size:22px;color:var(--rn-text)}
+.pl-plan{list-style:none;margin:0;padding:0;display:grid}
+.pl-plan-row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--rn-line);font-size:18px}
+.pl-plan-row.drop{opacity:.5;text-decoration:line-through}
+.pl-plan-row.trim .mono{color:var(--rn-attention-text)}
+.pl-summary{margin:0;font-size:18px;color:var(--rn-text-muted)}
+@media (min-width:900px){
+  .pl-panel{max-width:none;padding:24px 40px 32px}
+  .pl-body{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:40px;align-items:start}
+  .pl-big{font-size:clamp(120px,14vw,190px)}
+}
+@media (prefers-reduced-motion:reduce){.pl-track i{transition:none}}

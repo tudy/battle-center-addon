@@ -1,0 +1,51 @@
+{
+ "version": 1,
+ "modes": {
+  "home": {
+   "label": "Home",
+   "actions": [],
+   "now": ["*"],
+   "volume": "normal",
+   "pcBuild": "run"
+  },
+  "away": {
+   "label": "Away",
+   "actions": [
+    {"kind": "ha.service", "args": {"domain": "light", "service": "turn_off", "entityId": ["light.living_kitchen", "light.living_room_livingroom", "light.kitchen_kitchen", "light.bedroom_bedroom_3", "light.bathroom_bathroom"], "data": {}}},
+    {"kind": "ha.service", "args": {"domain": "media_player", "service": "turn_off", "entityId": ["media_player.living_room_lg_c2_tv"], "data": {}}}
+   ],
+   "now": ["*"],
+   "volume": "normal",
+   "pcBuild": "run"
+  },
+  "sleep": {
+   "label": "Sleep",
+   "actions": [
+    {"kind": "ha.service", "args": {"domain": "light", "service": "turn_off", "entityId": ["light.living_kitchen", "light.bathroom_bathroom"], "data": {}}},
+    {"kind": "ha.service", "args": {"domain": "scene", "service": "turn_on", "entityId": ["scene.bedroom_bedroom_nightlight"], "data": {}}},
+    {"kind": "ha.service", "args": {"domain": "media_player", "service": "turn_off", "entityId": ["media_player.living_room_lg_c2_tv"], "data": {}}}
+   ],
+   "now": [],
+   "volume": "silent",
+   "pcBuild": "run"
+  },
+  "focus": {
+   "label": "Focus",
+   "actions": [
+    {"kind": "ha.service", "args": {"domain": "scene", "service": "turn_on", "entityId": ["scene.living_room_livingroom_bright"], "data": {}}}
+   ],
+   "now": ["home:", "routine"],
+   "volume": "low",
+   "pcBuild": "run"
+  },
+  "gaming": {
+   "label": "Gaming",
+   "actions": [
+    {"kind": "ha.service", "args": {"domain": "scene", "service": "turn_on", "entityId": ["scene.living_room_livingroom_comp_night"], "data": {}}}
+   ],
+   "now": ["home:fight", "home:air"],
+   "volume": "low",
+   "pcBuild": "paused"
+  }
+ }
+}

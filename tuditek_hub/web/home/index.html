@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en" class="rn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Home · TudiTek hub</title>
+<link rel="stylesheet" href="/ronin/tokens.css">
+<link rel="stylesheet" href="/ronin/components.css">
+<link rel="stylesheet" href="/ronin/wordmark.css">
+<style>
+  [hidden]{display:none!important} /* the panels set display; the attribute must still hide them */
+  body{margin:0;min-height:100vh;background:var(--rn-surface);color:var(--rn-text);font-size:18px;line-height:1.45}
+  main{max-width:960px;margin:0 auto;padding:24px 16px 96px;display:grid;gap:24px}
+  .top{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between}
+  main>*,.card,.alert>div{min-width:0}
+  .rn-btn{min-height:56px;min-width:56px;font-size:18px}
+  .rn-btn.sm{min-height:48px;min-width:48px;font-size:16px}
+  h1{font-size:28px;margin:0}
+  h2.sec{font-size:18px;margin:0 0 8px;color:var(--rn-text-muted);font-weight:600;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  h2.sec small{font-size:15px;font-weight:400}
+  .card{padding:16px 20px;display:grid;gap:10px;background:var(--rn-card);border:1px solid var(--rn-line);border-radius:8px}
+  .mode-chip{justify-self:start;font-size:22px;font-weight:600}
+  .muted{color:var(--rn-text-muted);margin:0}
+  .list{display:grid;gap:8px}
+  .sticker{display:grid;gap:4px;text-align:left;min-height:56px;padding:14px 16px;background:var(--rn-card);border:1px solid var(--rn-line);border-radius:8px;color:inherit;font:inherit}
+  .sticker{min-width:0;overflow-wrap:anywhere}
+  .sticker b{font-size:20px}
+  .sticker small{color:var(--rn-text-muted);font-size:16px}
+  .sticker .r{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .status{font-size:18px;display:grid;gap:12px;justify-items:start}
+  .key input{min-height:56px;font-size:18px;padding:0 14px;width:100%;box-sizing:border-box;background:var(--rn-raised);color:var(--rn-text);border:1px solid var(--rn-edge);border-radius:8px}
+  .key{display:grid;gap:12px;width:100%}
+  .empty{color:var(--rn-text-muted);margin:0}
+  .skel{height:56px;border-radius:8px;background:linear-gradient(90deg,var(--rn-card) 0,var(--rn-raised-high) 50%,var(--rn-card) 100%);background-size:200% 100%;animation:sh 1.3s linear infinite}
+  @keyframes sh{to{background-position:-200% 0}}
+  .banner{margin:0;padding:12px 14px;border:1px solid var(--rn-attention);border-radius:8px;color:var(--rn-attention-text);font-size:17px}
+  /* alerts: the main button is the first action */
+  .alert{grid-template-columns:auto minmax(0,1fr);gap:4px 14px;border-left:4px solid var(--rn-attention)}
+  .alert.live{border-left-color:var(--rn-support)}
+  .alert.plain{border-left-color:var(--rn-edge)}
+  .alert .big{grid-row:1/3;font:700 32px var(--rn-font-mono,monospace);color:var(--rn-attention-text);min-width:64px}
+  .alert.live .big{color:var(--rn-support-text)}
+  .alert.plain .big{color:var(--rn-text-muted)}
+  .alert .lbl{font-size:14px;color:var(--rn-text-muted)}
+  .alert b{font-size:19px;display:block}
+  .alert small{color:var(--rn-text-muted);font-size:16px}
+  .alert .acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .alert .acts .rn-btn{max-width:100%;white-space:normal;text-align:center}
+  .rooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+  .room{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-height:112px;padding:14px;background:var(--rn-card);border:1px solid var(--rn-line);color:inherit;text-align:left;font:inherit}
+  .room b{font-size:19px}
+  .room span{font-size:16px;color:var(--rn-text-muted)}
+  .room.on{border-color:var(--rn-accent);background:var(--rn-select)}
+  .room.on span{color:var(--rn-accent-text)}
+  .bar{height:6px;width:100%;background:var(--rn-raised-high);margin-top:auto;border-radius:3px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--rn-accent)}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+  .tile{display:flex;flex-direction:column;gap:6px;padding:14px;background:var(--rn-card);border:1px solid var(--rn-line);border-radius:8px}
+  .tile .v{font:700 28px var(--rn-font-mono,monospace)}
+  .tile.bad .v{color:var(--rn-attention-text)}
+  .tile .r{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
+  .tile .muted{font-size:16px}
+  /* the switcher: a sheet from the bottom on a phone, a centred box on a wide screen */
+  #sheet{position:fixed;inset:0;z-index:20;display:grid;align-items:end;justify-items:center}
+  #sheet .scrim{position:absolute;inset:0;background:rgba(0,0,0,.7)}
+  .sheet-box{position:relative;width:100%;max-width:620px;max-height:92vh;overflow:auto;background:var(--rn-card);border-top:4px solid var(--rn-accent);border-radius:12px 12px 0 0;padding:0 0 16px}
+  @media (min-width:800px){#sheet{align-items:center}.sheet-box{border-radius:12px}}
+  .sh-hd{display:flex;align-items:center;justify-content:space-between;padding:8px 8px 8px 16px;border-bottom:1px solid var(--rn-line)}
+  .sh-hd h2{margin:0;font-size:22px}
+  .x56{width:56px;height:56px;border:0;background:none;color:inherit;font-size:26px}
+  .modes{display:grid;gap:8px;padding:16px}
+  .md{display:grid;grid-template-columns:1fr auto;gap:2px 12px;text-align:left;min-height:72px;padding:14px 16px;background:var(--rn-raised);color:inherit;border:1px solid var(--rn-edge);border-radius:8px;font:inherit}
+  .md b{font-size:20px}
+  .md small{color:var(--rn-text-muted);font-size:16px;grid-column:1}
+  .md em{font-style:normal;grid-row:1/3;grid-column:2;align-self:center;font-size:16px;color:var(--rn-accent-text)}
+  .md[aria-checked=true]{border-color:var(--rn-accent);background:var(--rn-select)}
+  /* the undo bar */
+  #toast{position:fixed;left:12px;right:12px;bottom:16px;z-index:30;display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--rn-raised-high);border:1px solid var(--rn-edge);border-radius:8px;font-size:18px}
+  #toast.bad{border-color:var(--rn-attention)}
+  #toast .rn-btn{margin-left:auto}
+  @media (min-width:800px){#toast{left:auto;right:24px;width:420px}}
+  .rn-wordmark i{font-size:14px} /* the wordmark sets 7.5 px by default; nothing under 14 px here */
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <h1>Home</h1>
+    <span class="rn-wordmark small"><b>TUDI<em>TEK</em></b><i>HUB</i></span>
+  </header>
+
+  <section id="status" class="rn-panel card status" aria-live="polite">
+    <p id="status-text">Loading the hub…</p>
+    <div id="skel" class="list" hidden><div class="skel"></div><div class="skel"></div></div>
+    <form id="key-form" class="key" hidden>
+      <label for="key-input">Hub key</label>
+      <input id="key-input" type="password" autocomplete="off">
+      <button class="rn-btn primary" type="submit">Save key</button>
+    </form>
+    <button id="retry" class="rn-btn" type="button" hidden>Try again</button>
+  </section>
+
+  <div id="view" hidden>
+    <p id="stale" class="banner" hidden></p>
+
+    <section id="alerts-sec" aria-labelledby="alerts-h" hidden>
+      <h2 id="alerts-h" class="sec">Needs you</h2>
+      <div id="alerts" class="list"></div>
+    </section>
+
+    <section id="rooms" aria-labelledby="rooms-h">
+      <h2 id="rooms-h" class="sec">Rooms <small>tap to switch</small></h2>
+      <div class="rooms" id="rooms-grid"></div>
+    </section>
+
+    <section id="climate" aria-labelledby="climate-h">
+      <h2 id="climate-h" class="sec">Climate and devices</h2>
+      <div id="tiles" class="tiles"></div>
+    </section>
+
+    <section id="devices" aria-labelledby="devices-h">
+      <h2 id="devices-h" class="sec">Devices</h2>
+      <div id="devices-list" class="list"></div>
+    </section>
+
+    <section id="todo-sec" aria-labelledby="todo-h" hidden>
+      <h2 id="todo-h" class="sec">To fix</h2>
+      <div id="todo" class="list"></div>
+    </section>
+
+    <section aria-labelledby="mode-h" class="card">
+      <h2 id="mode-h" class="sec">Mode</h2>
+      <button id="chip" class="rn-btn mode-chip" type="button" aria-haspopup="dialog" aria-expanded="false">Home ▾</button>
+      <p id="mode-does" class="muted"></p>
+      <p id="mode-sound" class="muted"></p>
+    </section>
+
+    <section aria-labelledby="stickers-h">
+      <h2 id="stickers-h" class="sec">Stickers</h2>
+      <div id="stickers" class="list"></div>
+      <p class="muted" style="font-size:15px;margin-top:10px">Hold your phone to a sticker any time. Stickers are written on the phone.</p>
+    </section>
+  </div>
+</main>
+
+<div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
+  <div class="scrim" data-close></div>
+  <div class="sheet-box">
+    <div class="sh-hd"><h2 id="sheet-title">Mode</h2><button class="x56" type="button" data-close aria-label="Close">×</button></div>
+    <div id="modes" class="modes" role="radiogroup" aria-labelledby="sheet-title"></div>
+  </div>
+</div>
+
+<div id="toast" role="status" hidden>
+  <span id="toast-text"></span>
+  <button id="toast-undo" class="rn-btn" type="button" hidden>Undo</button>
+</div>
+
+<script src="/home/home.js"></script>
+<script src="/ronin/nav.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+{"type":"snapshot","t":1765800000000,"local":"07:00","states":[{"entity_id":"sensor.master_bedroom_pm_2_5","state":"30","attributes":{}},{"entity_id":"fan.master_bedroom","state":"off","attributes":{}}]}
+{"type":"state","t":1765800600000,"local":"07:10","entityId":"sensor.master_bedroom_pm_2_5","state":"36","attributes":{}}
+{"type":"tick","t":1765800660000,"local":"07:11"}
+{"type":"state","t":1765801200000,"local":"07:20","entityId":"sensor.master_bedroom_pm_2_5","state":"37","attributes":{}}
+{"type":"tick","t":1765801260000,"local":"07:21"}

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en" class="rn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Routines · TudiTek hub</title>
+<link rel="stylesheet" href="/ronin/tokens.css">
+<link rel="stylesheet" href="/ronin/components.css">
+<link rel="stylesheet" href="/ronin/wordmark.css">
+<link rel="stylesheet" href="/routines/routines.css">
+<link rel="stylesheet" href="/routines/actions.css">
+<link rel="stylesheet" href="/routines/player.css">
+</head>
+<body>
+<main>
+  <header class="top">
+    <a class="rn-btn" href="/">Hub</a>
+    <span class="rn-wordmark small"><b>TUDI<em>TEK</em></b><i>HUB</i></span>
+  </header>
+
+  <section id="status" class="rn-panel card" aria-live="polite">
+    <p id="status-text">Loading routines…</p>
+    <form id="key-form" class="key" hidden>
+      <label for="key-input">Hub key</label>
+      <input id="key-input" type="password" autocomplete="off">
+      <button class="rn-btn primary" type="submit">Save key</button>
+    </form>
+    <button id="retry" class="rn-btn" type="button" hidden>Try again</button>
+  </section>
+
+  <section id="list-view" aria-labelledby="list-title" hidden>
+    <div class="head">
+      <h1 id="list-title" class="rn-title">Routines</h1>
+      <button id="new" class="rn-btn primary" type="button">New</button>
+    </div>
+    <p id="notice" class="notice" role="alert" hidden></p>
+    <p id="empty" class="empty" hidden>No routines yet.</p>
+    <ul id="routines" class="rows"></ul>
+  </section>
+
+  <section id="editor" aria-labelledby="ed-title" hidden>
+    <h1 id="ed-title" class="rn-title">New routine</h1>
+    <label class="field"><span>Name</span><input id="ed-name" aria-label="Name" maxlength="40" autocomplete="off"></label>
+
+    <div class="steps-head"><h2>Steps</h2><span id="total">0 min</span></div>
+    <ol id="steps" class="steps"></ol>
+    <button id="add-step" class="rn-btn" type="button">+ Add step</button>
+
+    <fieldset class="sched">
+      <legend>Schedule</legend>
+      <label class="field"><span>Time</span><input id="sch-time" aria-label="Time" type="time"></label>
+      <div id="days" class="days" role="group" aria-label="Weekdays"></div>
+      <label class="check"><input id="sch-alarm" type="checkbox"> Alarm instead of a notification</label>
+    </fieldset>
+
+    <label class="field"><span>Leave by</span><input id="leave" aria-label="Leave by" type="time"></label>
+    <label class="field"><span>Linked habit</span><select id="habit" aria-label="Linked habit"></select></label>
+
+    <p id="form-error" class="notice" role="alert" hidden></p>
+    <div class="bottom">
+      <button id="cancel" class="rn-btn" type="button">Back</button>
+      <button id="save" class="rn-btn primary" type="button">Save</button>
+    </div>
+  </section>
+
+  <div id="undo" class="undo" role="status" hidden>
+    <span id="undo-text"></span>
+    <button id="undo-btn" class="rn-btn primary" type="button">Undo</button>
+  </div>
+</main>
+<script src="/routines/actions.js"></script>
+<script src="/routines/player.js"></script>
+<script src="/routines/builder.js"></script>
+<script src="/ronin/nav.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+/* The Routines page. Ronin tokens only; body 18 px, nothing under 14 px, every control at least 56 px. */
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:var(--rn-void,#000);color:var(--rn-text);font-size:18px;line-height:1.45}
+main{max-width:720px;margin:0 auto;padding:16px 16px 96px;display:grid;gap:20px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.top .rn-btn{min-height:56px;min-width:56px}
+.rn-btn{min-height:56px;min-width:56px;font-size:18px}
+.rn-wordmark i{font-size:14px}
+.head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.rn-title{font-size:26px;margin:0}
+h2{font-size:18px;margin:0;color:var(--rn-text-muted);font-weight:600}
+.card{padding:16px 20px;display:grid;gap:10px}
+.key{display:grid;gap:12px}
+.key input{min-height:56px;font-size:18px;padding:0 14px;box-sizing:border-box;width:100%;background:var(--rn-raised);color:var(--rn-text);border:1px solid var(--rn-edge);border-radius:8px}
+.notice{margin:0;font-size:18px;color:var(--rn-attention-text)}
+.empty{margin:0;color:var(--rn-text-muted)}
+.rows{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.row{padding:16px 20px;display:grid;gap:8px}
+.row-top{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.row .rn-title{font-size:22px}
+.mins{font-family:var(--rn-font-mono,monospace);color:var(--rn-accent-text)}
+.meta{margin:0;color:var(--rn-text-muted)}
+.row-actions,.moves,.bottom,.steps-head{display:flex;flex-wrap:wrap;gap:8px}
+.bottom{justify-content:space-between;position:sticky;bottom:0;padding:12px 0;background:var(--rn-void,#000)}
+.field{display:grid;gap:6px}
+.field span,.fl{font-size:18px;color:var(--rn-text-muted)}
+.field input,.field select,.step input,.step .note{min-height:56px;font-size:18px;padding:0 12px;box-sizing:border-box;width:100%;background:var(--rn-raised);color:var(--rn-text);border:1px solid var(--rn-edge);border-radius:8px}
+.check{display:flex;align-items:center;gap:10px;min-height:56px;font-size:18px}
+.check input{width:28px;height:28px}
+.sched{display:grid;gap:12px;border:1px solid var(--rn-edge);border-radius:12px;padding:12px 16px}
+.sched legend{font-size:18px;color:var(--rn-text-muted);padding:0 6px}
+.days{display:flex;flex-wrap:wrap;gap:8px}
+.days button{min-width:56px;min-height:56px;font-size:18px;background:var(--rn-raised);color:var(--rn-text);border:1px solid var(--rn-edge);border-radius:8px}
+.days button[aria-pressed="true"]{background:var(--rn-accent);color:var(--rn-on-accent);border-color:var(--rn-accent)}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.step{padding:12px;display:grid;gap:10px}
+.step-top{display:grid;grid-template-columns:72px 1fr;gap:8px}
+.step-nums{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.step .field span{font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.rn-chip{min-height:40px;display:inline-flex;align-items:center;padding:0 12px;font-size:16px}
+.moves .rn-btn{flex:1 1 auto}
+.undo{position:fixed;left:16px;right:16px;bottom:16px;max-width:688px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;background:var(--rn-raised-high);border:1px solid var(--rn-edge);border-radius:12px;font-size:18px}
+.undo .rn-btn{min-height:56px}
+
+/* Wide screens: the builder opens beside the list (Routines UI mock-up). Below 1024 px it stays one column. */
+@media (min-width:1024px){
+  main{max-width:1200px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+  .top,#status{grid-column:1/-1}
+  #editor{grid-column:2}
+  main:has(#editor:not([hidden])) #list-view{display:block!important}
+}

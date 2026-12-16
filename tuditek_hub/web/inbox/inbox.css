@@ -1,0 +1,41 @@
+/* The inbox page. Ronin tokens only; body 18 px, nothing under 14 px, every control at least 56 px. */
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:var(--rn-void,#000);color:var(--rn-text);font-size:18px;line-height:1.45}
+main{max-width:720px;margin:0 auto;padding:16px 16px 32px;display:grid;gap:20px}
+.top,.head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.rn-btn{min-height:56px;min-width:56px;font-size:18px}
+.rn-wordmark i{font-size:14px}
+.rn-title{font-size:26px;margin:0;overflow-wrap:anywhere}
+.card{padding:16px 20px;display:grid;gap:10px}
+.key{display:grid;gap:12px}
+.key input{min-height:56px;font-size:18px;padding:0 14px;box-sizing:border-box;width:100%;background:var(--rn-raised);color:var(--rn-text);border:1px solid var(--rn-edge);border-radius:8px}
+.notice{margin:0;font-size:18px;color:var(--rn-attention-text)}
+.empty,.meta{margin:0;color:var(--rn-text-muted);font-size:18px}
+.rows,.messages{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.row{padding:12px 16px;display:flex;align-items:center;gap:12px}
+.row-open{flex:1;min-width:0;min-height:56px;display:grid;gap:4px;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:0;cursor:pointer}
+.row-name{font-size:20px;font-weight:600;overflow-wrap:anywhere}
+.row-preview{color:var(--rn-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge{min-width:32px;padding:2px 8px;border-radius:999px;background:var(--rn-accent);color:var(--rn-on-accent);text-align:center}
+.star{min-width:56px;font-size:20px}
+.msg{padding:12px 16px;max-width:86%;display:grid;gap:4px;background:var(--rn-raised);border:1px solid var(--rn-edge);border-radius:12px;box-sizing:border-box}
+.msg.out{justify-self:end;background:var(--rn-accent-soft,var(--rn-raised))}
+.msg-body{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.msg-meta{font-size:14px;color:var(--rn-text-muted)}
+.compose{display:grid;gap:10px;position:sticky;bottom:0;padding:12px 0;background:var(--rn-void,#000)}
+.field{display:grid;gap:6px}
+.field span{font-size:18px;color:var(--rn-text-muted)}
+.field textarea{min-height:56px;font:inherit;font-size:18px;padding:12px;box-sizing:border-box;width:100%;background:var(--rn-raised);color:var(--rn-text);border:1px solid var(--rn-edge);border-radius:8px;resize:vertical}
+.compose .rn-btn{justify-self:end}
+#thread-view{display:grid;gap:14px}
+.empty h3{margin:0 0 8px;font-size:22px;color:var(--rn-text)}
+.note{margin:0;color:var(--rn-text-muted)}
+.err{padding:14px 16px;border:1px solid var(--rn-attention-text);border-radius:8px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.err .rn-btn{margin-left:auto}
+.skel{height:64px;margin:10px 0;border-radius:8px;background:linear-gradient(90deg,var(--rn-raised),var(--rn-raised-high,var(--rn-raised)),var(--rn-raised));background-size:200% 100%;animation:sh 1.2s infinite}
+@keyframes sh{to{background-position:-200% 0}}
+.msg.me{justify-self:end}
+.who{font-size:14px;color:var(--rn-text-muted);display:block}
+.msg small{font-size:14px;color:var(--rn-text-muted)}
+.older{justify-self:center}
+.hid{color:var(--rn-attention-text)}
