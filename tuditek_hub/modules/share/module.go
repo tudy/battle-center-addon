@@ -1,0 +1,650 @@
+// Package share is the share-in module (SH1): what the phone and Windows send to the hub is kept, and the owner files it
+// as a task, a note or a board row. Rules: rules.go. Contract: contract/share/README.md. Everything sent is text or
+// a file from outside, so it is stored marked untrusted, and the hub never fetches a shared link.
+package share
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"mime/multipart"
+	"net/http"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/tudy/tuditek-hub/core/store"
+)
+
+const (
+	tblShares      = "shares"
+	tblNotes       = "notes"
+	householdOwner = "household"
+	hubDevice      = "hub"
+	maxFile        = 50 << 20 // a file or a body past this is refused with 413
+	sharesPerHour  = 60       // shares a device an hour, past it 429
+	hourMs         = 3600000
+)
+
+// SearchFields lists what search can find in this module. Text from outside is untrusted.
+var SearchFields = []string{"title", "text", "subject", "url"}
+
+var inlineTypes = map[string]bool{"image/png": true, "image/jpeg": true, "image/webp": true, "image/gif": true}
+
+var shaRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// Caller is who sent a request, worked out by the hub: a person's device key, or the household token (no person).
+type Caller struct {
+	Person string
+	Device string
+}
+
+// Who returns the caller of a request.
+type Who func(r *http.Request) Caller
+
+// RowAdder files a share into a board ("wishlist" or "packages") as one row and returns the row's id. The boards
+// module has no call to add a row yet, so the hub passes nil and a board filing is refused until one exists.
+type RowAdder func(owner, board string, fields map[string]any) (string, error)
+
+// Share is one thing sent to the hub (contract: shares).
+type Share struct {
+	ID         string     `json:"id"`
+	Kind       string     `json:"kind"`
+	Text       string     `json:"text"`
+	Subject    string     `json:"subject"`
+	URL        *string    `json:"url"`
+	FileName   *string    `json:"fileName"`
+	FileSize   *int64     `json:"fileSize"`
+	Mime       *string    `json:"mime"`
+	FileRef    *string    `json:"fileRef"`
+	Device     string     `json:"device"`
+	At         int64      `json:"at"`
+	Suggestion Suggestion `json:"suggestion"`
+	Status     string     `json:"status"` // waiting | filed | dismissed
+	FiledAs    *FiledAs   `json:"filedAs"`
+	Owner      string     `json:"owner"`
+	Shared     bool       `json:"shared"`
+	Untrusted  bool       `json:"untrusted"`
+}
+
+// FiledAs is what a filed share became.
+type FiledAs struct {
+	Type string `json:"type"`
+	ID   string `json:"id"`
+}
+
+// Note is a note made from a share, or by hand (contract: notes).
+type Note struct {
+	ID        string  `json:"id"`
+	Title     string  `json:"title"`
+	Text      string  `json:"text"`
+	Link      *string `json:"link"`
+	FileRef   *string `json:"fileRef"`
+	CreatedAt int64   `json:"createdAt"`
+	Owner     string  `json:"owner"`
+	Shared    bool    `json:"shared"`
+	Untrusted bool    `json:"untrusted"`
+}
+
+// rec is the newest change of one id: its value and the time it was written.
+type rec[T any] struct {
+	ID string
+	At int64
+	V  T
+}
+
+// live returns the live rows of a table, newest change of each id, deleted ones left out, in seq order.
+func live[T any](s *store.Store, tbl string) ([]rec[T], error) {
+	cs, err := s.Latest(tbl)
+	if err != nil {
+		return nil, err
+	}
+	out := []rec[T]{}
+	for _, c := range cs {
+		if c.Deleted {
+			continue
+		}
+		var v T
+		if err := json.Unmarshal(c.Data, &v); err != nil {
+			return nil, fmt.Errorf("%s %s: %w", tbl, c.ID, err)
+		}
+		out = append(out, rec[T]{ID: c.ID, At: c.UpdatedAt, V: v})
+	}
+	return out, nil
+}
+
+// find returns the live row with this id.
+func find[T any](s *store.Store, tbl, id string) (rec[T], bool, error) {
+	rs, err := live[T](s, tbl)
+	if err != nil {
+		return rec[T]{}, false, err
+	}
+	for _, r := range rs {
+		if r.ID == id {
+			return r, true, nil
+		}
+	}
+	return rec[T]{}, false, nil
+}
+
+// stamp returns now, moved past prev, so a write to the same id is always the newest.
+func stamp(now, prev int64) int64 {
+	if now <= prev {
+		return prev + 1
+	}
+	return now
+}
+
+func put(s *store.Store, tbl, id string, at int64, v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	_, err = s.Add([]store.Change{{Table: tbl, ID: id, UpdatedAt: at, DeviceID: hubDevice, Data: b}})
+	return err
+}
+
+func newID() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// errBad is a 422: something the contract does not allow, named in the message.
+type errBad string
+
+func (e errBad) Error() string { return string(e) }
+
+var errTooLarge = errors.New("file is larger than 50 MB")
+
+// api holds what the routes share. mu serialises filing and the rate counts.
+type api struct {
+	s       *store.Store
+	who     Who
+	files   string
+	addRow  RowAdder
+	limit   int64
+	perHour int
+	now     func() int64
+
+	mu    sync.Mutex
+	sends map[string][]int64 // device -> share times within the last hour (shortcut: lost on restart)
+}
+
+func newAPI(s *store.Store, who Who, files string, addRow RowAdder) *api {
+	return &api{s: s, who: who, files: files, addRow: addRow, limit: maxFile, perHour: sharesPerHour,
+		now: func() int64 { return time.Now().UnixMilli() }, sends: map[string][]int64{}}
+}
+
+// Routes mounts the share-in calls on mux. files is the folder the hub keeps uploads in.
+func Routes(mux *http.ServeMux, s *store.Store, who Who, files string, addRow RowAdder) {
+	newAPI(s, who, files, addRow).register(mux)
+}
+
+func (a *api) register(mux *http.ServeMux) {
+	mux.HandleFunc("POST /v1/share", a.post)
+	mux.HandleFunc("GET /v1/share", a.list)
+	mux.HandleFunc("POST /v1/share/{id}/file", a.fileShare)
+	mux.HandleFunc("POST /v1/share/{id}/dismiss", a.dismiss)
+	mux.HandleFunc("GET /v1/files/{sha256}", a.getFile)
+}
+
+func ownerOf(c Caller) string {
+	if c.Person == "" {
+		return householdOwner
+	}
+	return c.Person
+}
+
+func writeErr(w http.ResponseWriter, err error) {
+	var big *http.MaxBytesError
+	var bad errBad
+	switch {
+	case errors.Is(err, errTooLarge), errors.As(err, &big):
+		http.Error(w, "file is larger than 50 MB", http.StatusRequestEntityTooLarge)
+	case errors.As(err, &bad):
+		http.Error(w, string(bad), http.StatusUnprocessableEntity)
+	default:
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func reply(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// allow counts a share from a device and says whether it is within the hourly limit.
+func (a *api) allow(device string, now int64) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	key := device
+	if key == "" {
+		key = householdOwner
+	}
+	kept := a.sends[key][:0]
+	for _, t := range a.sends[key] {
+		if now-t < hourMs {
+			kept = append(kept, t)
+		}
+	}
+	if len(kept) >= a.perHour {
+		a.sends[key] = kept
+		return false
+	}
+	a.sends[key] = append(kept, now)
+	return true
+}
+
+// headBuf keeps the first 512 bytes, which is what the content type is sniffed from.
+type headBuf struct{ b []byte }
+
+func (h *headBuf) Write(p []byte) (int, error) {
+	if room := 512 - len(h.b); room > 0 {
+		h.b = append(h.b, p[:min(room, len(p))]...)
+	}
+	return len(p), nil
+}
+
+// upload is a file kept under its SHA-256.
+type upload struct {
+	sha  string
+	mime string
+	size int64
+}
+
+// receive streams a file into the files folder, hashing and sniffing it on the way. Nothing is opened or run.
+func (a *api) receive(src io.Reader) (upload, error) {
+	if err := os.MkdirAll(a.files, 0o700); err != nil {
+		return upload{}, err
+	}
+	tmp, err := os.CreateTemp(a.files, "up-*")
+	if err != nil {
+		return upload{}, err
+	}
+	defer os.Remove(tmp.Name())
+	h := sha256.New()
+	head := &headBuf{}
+	n, err := io.Copy(io.MultiWriter(tmp, h, head), io.LimitReader(src, a.limit+1))
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return upload{}, err
+	}
+	if n > a.limit {
+		return upload{}, errTooLarge
+	}
+	sha := hex.EncodeToString(h.Sum(nil))
+	final := filepath.Join(a.files, sha)
+	if _, err := os.Stat(final); err != nil {
+		if err := os.Rename(tmp.Name(), final); err != nil {
+			return upload{}, err
+		}
+	}
+	return upload{sha: sha, mime: http.DetectContentType(head.b), size: n}, nil
+}
+
+// incoming is a share as it arrived: its parts, and the file if one came with it.
+type incoming struct {
+	in   Input
+	file *upload
+}
+
+func (a *api) read(r *http.Request) (incoming, error) {
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		return a.readMultipart(r)
+	}
+	var body struct {
+		Kind    string `json:"kind"`
+		Text    string `json:"text"`
+		Subject string `json:"subject"`
+		URL     string `json:"url"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		return incoming{}, errBad("the body is not JSON: " + err.Error())
+	}
+	if body.Kind != "link" && body.Kind != "text" {
+		return incoming{}, errBad("kind must be link or text")
+	}
+	if body.Text == "" && body.URL == "" {
+		return incoming{}, errBad("nothing to file: text or url is needed")
+	}
+	return incoming{in: Input{Kind: body.Kind, Text: body.Text, Subject: body.Subject, URL: body.URL}}, nil
+}
+
+func (a *api) readMultipart(r *http.Request) (incoming, error) {
+	mr, err := r.MultipartReader()
+	if err != nil {
+		return incoming{}, errBad("the form is not multipart: " + err.Error())
+	}
+	var out incoming
+	fields := map[string]string{}
+	for {
+		part, err := mr.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return incoming{}, err
+		}
+		if err := a.part(&out, part, fields); err != nil {
+			return incoming{}, err
+		}
+	}
+	out.in.Kind = fields["kind"]
+	out.in.Text, out.in.Subject, out.in.URL = fields["text"], fields["subject"], fields["url"]
+	if out.file != nil {
+		out.in.Kind = "file"
+		if inlineTypes[out.file.mime] {
+			out.in.Kind = "image"
+		}
+		return out, nil
+	}
+	if out.in.Kind != "link" && out.in.Kind != "text" {
+		return incoming{}, errBad("kind must be link or text")
+	}
+	if out.in.Text == "" && out.in.URL == "" {
+		return incoming{}, errBad("nothing to file: text, url or file is needed")
+	}
+	return out, nil
+}
+
+func (a *api) part(out *incoming, part *multipart.Part, fields map[string]string) error {
+	defer part.Close()
+	if part.FormName() == "file" && part.FileName() != "" {
+		up, err := a.receive(part)
+		if err != nil {
+			return err
+		}
+		name := path.Base(strings.ReplaceAll(part.FileName(), `\`, "/"))
+		out.file = &up
+		out.in.FileName = name
+		return nil
+	}
+	v, err := io.ReadAll(io.LimitReader(part, 64<<10))
+	if err != nil {
+		return err
+	}
+	fields[part.FormName()] = string(v)
+	return nil
+}
+
+func (a *api) post(w http.ResponseWriter, r *http.Request) {
+	c := a.who(r)
+	owner, now := ownerOf(c), a.now()
+	if !a.allow(c.Device, now) {
+		http.Error(w, "too many shares from this device this hour", http.StatusTooManyRequests)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, a.limit+(1<<20))
+	got, err := a.read(r)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	in := got.in
+	raw := in.URL
+	if raw == "" {
+		raw = ExtractURL(in.Text)
+	}
+	sh := Share{ID: newID(), Kind: in.Kind, Text: in.Text, Subject: in.Subject, URL: nilPtr(CleanURL(raw)),
+		Device: c.Device, At: now, Status: "waiting", Owner: owner, Untrusted: true}
+	if f := got.file; f != nil {
+		ref := "sha256:" + f.sha
+		sh.FileName, sh.FileSize, sh.Mime, sh.FileRef = &in.FileName, &f.size, &f.mime, &ref
+		in.Kind = got.in.Kind
+	}
+	sh.Suggestion = Route(in, a.boardNames(owner))
+	if err := put(a.s, tblShares, sh.ID, now, sh); err != nil {
+		writeErr(w, err)
+		return
+	}
+	reply(w, map[string]any{"id": sh.ID, "suggestion": sh.Suggestion})
+}
+
+func nilPtr(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+// boardNames lists the boards this owner can file into, by lower-cased name (the household's boards count too).
+func (a *api) boardNames(owner string) []string {
+	bs, err := live[struct {
+		Name  string `json:"name"`
+		Owner string `json:"owner"`
+	}](a.s, "boards")
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, b := range bs {
+		if b.V.Owner == owner || b.V.Owner == householdOwner {
+			names = append(names, strings.ToLower(b.V.Name))
+		}
+	}
+	return names
+}
+
+func (a *api) list(w http.ResponseWriter, r *http.Request) {
+	owner := ownerOf(a.who(r))
+	status := r.URL.Query().Get("status")
+	if status == "" {
+		status = "waiting"
+	}
+	rs, err := live[Share](a.s, tblShares)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	out := []Share{}
+	for _, x := range rs {
+		if x.V.Owner == owner && x.V.Status == status {
+			out = append(out, x.V)
+		}
+	}
+	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+		out[i], out[j] = out[j], out[i]
+	} // newest write first
+	reply(w, out)
+}
+
+type fileReq struct {
+	Target Target         `json:"target"`
+	Fields map[string]any `json:"fields"`
+}
+
+func (a *api) fileShare(w http.ResponseWriter, r *http.Request) {
+	owner := ownerOf(a.who(r))
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	cur, ok, err := find[Share](a.s, tblShares, r.PathValue("id"))
+	if err != nil || !ok || cur.V.Owner != owner {
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		http.Error(w, "no such share", http.StatusNotFound)
+		return
+	}
+	if cur.V.Status == "filed" {
+		reply(w, map[string]any{"status": "filed", "filedAs": cur.V.FiledAs})
+		return
+	}
+	if cur.V.Status == "dismissed" {
+		http.Error(w, "this share was dismissed", http.StatusConflict)
+		return
+	}
+	var req fileReq
+	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	filed, err := a.file(owner, cur.V, req)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	cur.V.Status, cur.V.FiledAs = "filed", &filed
+	if err := put(a.s, tblShares, cur.ID, stamp(a.now(), cur.At), cur.V); err != nil {
+		writeErr(w, err)
+		return
+	}
+	reply(w, map[string]any{"status": "filed", "filedAs": filed})
+}
+
+// file makes the task, note or board row the target names. A note or task keeps the share's file.
+func (a *api) file(owner string, sh Share, req fileReq) (FiledAs, error) {
+	now := a.now()
+	str := func(k string) string {
+		v, _ := req.Fields[k].(string)
+		return strings.TrimSpace(v)
+	}
+	switch req.Target.Type {
+	case "task":
+		title := str("title")
+		if title == "" {
+			return FiledAs{}, errBad("a task needs a title")
+		}
+		id := newID()
+		row := map[string]any{"id": id, "title": title, "owner": owner, "shared": false, "untrusted": true}
+		return FiledAs{"task", id}, put(a.s, "tasks", id, now, row)
+	case "note":
+		title := str("title")
+		if title == "" {
+			return FiledAs{}, errBad("a note needs a title")
+		}
+		n := Note{ID: newID(), Title: title, Text: str("text"), Link: nilPtr(str("link")), FileRef: sh.FileRef,
+			CreatedAt: now, Owner: owner, Untrusted: true}
+		return FiledAs{"note", n.ID}, put(a.s, tblNotes, n.ID, now, n)
+	case "board":
+		if req.Target.Board != "wishlist" && req.Target.Board != "packages" {
+			return FiledAs{}, errBad("a board must be wishlist or packages")
+		}
+		if a.addRow == nil {
+			return FiledAs{}, errBad("the boards module has no call to add a row yet; file it as a task or a note")
+		}
+		id, err := a.addRow(owner, req.Target.Board, req.Fields)
+		if err != nil {
+			return FiledAs{}, errBad(err.Error())
+		}
+		return FiledAs{"board", id}, nil
+	}
+	return FiledAs{}, errBad("target must be task, note or board")
+}
+
+func (a *api) dismiss(w http.ResponseWriter, r *http.Request) {
+	owner := ownerOf(a.who(r))
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	cur, ok, err := find[Share](a.s, tblShares, r.PathValue("id"))
+	if err != nil || !ok || cur.V.Owner != owner {
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		http.Error(w, "no such share", http.StatusNotFound)
+		return
+	}
+	switch cur.V.Status {
+	case "filed":
+		http.Error(w, "this share is already filed", http.StatusConflict)
+		return
+	case "waiting":
+		cur.V.Status = "dismissed"
+		if err := put(a.s, tblShares, cur.ID, stamp(a.now(), cur.At), cur.V); err != nil {
+			writeErr(w, err)
+			return
+		}
+	}
+	reply(w, map[string]any{"status": "dismissed"})
+}
+
+// getFile serves a file to its owner only: attachment unless it is a PNG, JPEG, WebP or GIF, sniffed from its bytes.
+func (a *api) getFile(w http.ResponseWriter, r *http.Request) {
+	owner := ownerOf(a.who(r))
+	sha := r.PathValue("sha256")
+	if !shaRe.MatchString(sha) {
+		http.NotFound(w, r)
+		return
+	}
+	ref := "sha256:" + sha
+	name, owned, err := a.ownedName(owner, ref)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	if !owned {
+		http.NotFound(w, r)
+		return
+	}
+	f, err := os.Open(filepath.Join(a.files, sha))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	head := make([]byte, 512)
+	n, _ := io.ReadFull(f, head)
+	typ := http.DetectContentType(head[:n])
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		writeErr(w, err)
+		return
+	}
+	disp := "attachment"
+	if inlineTypes[typ] {
+		disp = "inline"
+	}
+	if name == "" {
+		name = sha
+	}
+	w.Header().Set("Content-Type", typ)
+	w.Header().Set("Content-Length", strconv.FormatInt(st.Size(), 10))
+	w.Header().Set("Content-Disposition", mime.FormatMediaType(disp, map[string]string{"filename": name}))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = io.Copy(w, f)
+}
+
+// ownedName says whether the owner has a share or note that holds this file, and the share's file name.
+func (a *api) ownedName(owner, ref string) (string, bool, error) {
+	shs, err := live[Share](a.s, tblShares)
+	if err != nil {
+		return "", false, err
+	}
+	for _, x := range shs {
+		if x.V.Owner == owner && x.V.FileRef != nil && *x.V.FileRef == ref {
+			name := ""
+			if x.V.FileName != nil {
+				name = *x.V.FileName
+			}
+			return name, true, nil
+		}
+	}
+	ns, err := live[Note](a.s, tblNotes)
+	if err != nil {
+		return "", false, err
+	}
+	for _, x := range ns {
+		if x.V.Owner == owner && x.V.FileRef != nil && *x.V.FileRef == ref {
+			return "", true, nil
+		}
+	}
+	return "", false, nil
+}

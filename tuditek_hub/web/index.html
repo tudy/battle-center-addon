@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en" class="rn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TudiTek hub</title>
+<link rel="stylesheet" href="/ronin/tokens.css">
+<link rel="stylesheet" href="/ronin/components.css">
+<link rel="stylesheet" href="/ronin/wordmark.css">
+<style>
+  [hidden]{display:none!important} /* the panels set display; the attribute must still hide them */
+  body{margin:0;min-height:100vh;background:var(--rn-void,#000);color:var(--rn-text);font-size:18px;line-height:1.45}
+  main{max-width:720px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:20px}
+  h2.lane{font-size:18px;margin:0 0 8px;color:var(--rn-text-muted);font-weight:600}
+  .lanes{display:grid;gap:24px}
+  .card{padding:16px 20px;display:grid;gap:10px}
+  .card .rn-title{font-size:22px;margin:0}
+  .rn-label{font-size:14px}
+  .facts{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}
+  .facts dt{color:var(--rn-text-muted)} .facts dd{margin:0;text-align:right;font-family:var(--rn-font-mono,monospace)}
+  .bars{display:grid;gap:8px}
+  .bar{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center}
+  .bar .track{display:block;height:14px;background:var(--rn-raised-high);border-radius:4px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--rn-accent)}
+  .bar b{font-weight:600}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .rn-chip{min-height:40px;display:inline-flex;align-items:center;padding:0 12px;font-size:16px}
+  .outside{margin:0;font-size:14px;color:var(--rn-attention-text)}
+  .body{margin:0}
+  .rn-btn.done{min-height:56px;min-width:56px;justify-self:start;font-size:18px}
+  .status{font-size:18px;display:grid;gap:12px;justify-items:start}
+  .status .rn-btn{min-height:56px}
+  .key input{min-height:56px;font-size:18px;padding:0 14px;width:100%;box-sizing:border-box;background:var(--rn-raised);color:var(--rn-text);border:1px solid var(--rn-edge);border-radius:8px}
+  .key{display:grid;gap:12px;width:100%}
+  .empty{color:var(--rn-text-muted)}
+  .rn-wordmark i{font-size:14px} /* the wordmark sets 7.5 px by default; nothing under 14 px here */
+</style>
+</head>
+<body>
+<main>
+  <span class="rn-wordmark small"><b>TUDI<em>TEK</em></b><i>HUB</i></span>
+
+  <section id="status" class="rn-panel card status" aria-live="polite">
+    <p id="status-text">Loading the hub…</p>
+    <form id="key-form" class="key" hidden>
+      <label for="key-input">Hub key</label>
+      <input id="key-input" type="password" autocomplete="off">
+      <button class="rn-btn primary" type="submit">Save key</button>
+    </form>
+    <button id="retry" class="rn-btn" type="button" hidden>Try again</button>
+  </section>
+
+  <div id="lanes" class="lanes" hidden>
+    <section aria-labelledby="lane-now"><h2 id="lane-now" class="lane">Now</h2><div id="now" class="lanes"></div></section>
+    <section aria-labelledby="lane-today"><h2 id="lane-today" class="lane">Today</h2><div id="today" class="lanes"></div></section>
+    <section aria-labelledby="lane-log"><h2 id="lane-log" class="lane">Log</h2><div id="log" class="lanes"></div></section>
+  </div>
+</main>
+<script src="/ronin/nav.js" defer></script>
+<script src="/cards.js"></script>
+<script>
+const KEY = 'hubKey';
+const $ = id => document.getElementById(id);
+const STATE_TEXT = {
+  loading: 'Loading the hub…',
+  empty: 'Nothing needs you. Nothing is waiting in Today.',
+  error: 'The hub is not reachable. Check the hub is running, then try again.',
+  badKey: 'The hub did not accept this key.',
+};
+
+// One state at a time: the lanes show only in 'shown'; every other state shows the status panel.
+function setStatus(kind, text) {
+  const shown = kind === 'shown';
+  $('lanes').hidden = !shown;
+  $('status').hidden = shown;
+  if (shown) return;
+  $('status-text').textContent = text || STATE_TEXT[kind];
+  $('key-form').hidden = kind !== 'badKey';
+  $('retry').hidden = kind !== 'error';
+}
+
+function drawLane(id, cards, emptyText) {
+  const box = $(id);
+  box.replaceChildren();
+  if (!cards.length) { const p = document.createElement('p'); p.className = 'empty'; p.textContent = emptyText; box.append(p); return; }
+  for (const c of cards) box.append(TudiCards.draw(c, id === 'log' ? {} : { onDone: markDone }));
+}
+
+async function markDone(id, button) {
+  button.disabled = true;
+  try {
+    const r = await fetch('/v1/feed/' + encodeURIComponent(id) + '/done', { method: 'POST', headers: auth(), });
+    if (!r.ok) throw new Error(r.status);
+    await load();
+  } catch (e) {
+    button.disabled = false;
+    setStatus('error');
+  }
+}
+
+function auth() { return { Authorization: 'Bearer ' + (localStorage.getItem(KEY) || '') }; }
+
+async function load() {
+  setStatus('loading');
+  try {
+    const r = await fetch('/v1/feed', { cache: 'no-store', headers: auth() });
+    if (r.status === 401) { setStatus('badKey'); return; }
+    if (!r.ok) throw new Error(r.status);
+    const snap = await r.json();
+    const total = (snap.now || []).length + (snap.today || []).length + (snap.log || []).length;
+    if (total === 0) { setStatus('empty'); return; }
+    drawLane('now', snap.now || [], 'Nothing needs you now.');
+    drawLane('today', snap.today || [], 'Nothing waiting in Today.');
+    drawLane('log', snap.log || [], 'The Log is empty.');
+    setStatus('shown');
+  } catch (e) {
+    setStatus('error');
+  }
+}
+
+$('key-form').addEventListener('submit', e => {
+  e.preventDefault();
+  localStorage.setItem(KEY, $('key-input').value.trim());
+  load();
+});
+$('retry').addEventListener('click', load);
+load();
+setInterval(() => { if ($('status').hidden) load(); }, 15000); // refresh only while the lanes show
+</script>
+</body>
+</html>

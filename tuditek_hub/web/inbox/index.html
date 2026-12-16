@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en" class="rn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Inbox · TudiTek hub</title>
+<link rel="stylesheet" href="/ronin/tokens.css">
+<link rel="stylesheet" href="/ronin/components.css">
+<link rel="stylesheet" href="/ronin/wordmark.css">
+<link rel="stylesheet" href="/inbox/inbox.css">
+</head>
+<body>
+<main>
+  <header class="top">
+    <a class="rn-btn" href="/">Hub</a>
+    <span class="rn-wordmark small"><b>TUDI<em>TEK</em></b><i>HUB</i></span>
+  </header>
+
+  <section id="status" class="rn-panel card" aria-live="polite">
+    <p id="status-text">Loading messages…</p>
+    <div id="skel" hidden><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+    <form id="key-form" class="key" hidden>
+      <label for="key-input">Hub key</label>
+      <input id="key-input" type="password" autocomplete="off">
+      <button class="rn-btn primary" type="submit">Save key</button>
+    </form>
+    <button id="retry" class="rn-btn" type="button" hidden>Try again</button>
+  </section>
+
+  <section id="list-view" aria-labelledby="list-title" hidden>
+    <h1 id="list-title" class="rn-title">Inbox</h1>
+    <div id="offline" class="err" role="alert" hidden>
+      <b>Can't reach the hub.</b> <span id="offline-text"></span>
+      <button id="offline-retry" class="rn-btn" type="button">Try again</button>
+    </div>
+    <p id="notice" class="notice" role="alert" hidden></p>
+    <div id="empty" class="empty" hidden>
+      <h3>No messages yet</h3>
+      WhatsApp and Messages notifications appear here once the phone's relay is on.
+    </div>
+    <ul id="convos" class="rows"></ul>
+  </section>
+
+  <section id="thread-view" aria-labelledby="thread-title" hidden>
+    <div class="head">
+      <button id="back" class="rn-btn" type="button">Back</button>
+      <button id="star-thread" class="rn-btn star" type="button" aria-pressed="false">☆ Mark important</button>
+    </div>
+    <h1 id="thread-title" class="rn-title"></h1>
+    <p id="thread-note" class="notice" role="alert" hidden></p>
+    <ol id="messages" class="messages"></ol>
+    <p id="answer-phone" class="note" hidden></p>
+    <form id="compose" class="compose" hidden>
+      <label class="field"><span>Quick reply</span>
+        <textarea id="text" aria-label="Quick reply" rows="2" maxlength="1000"></textarea>
+      </label>
+      <p id="compose-status" class="meta" aria-live="polite"></p>
+      <button id="send" class="rn-btn primary" type="submit">Send</button>
+    </form>
+  </section>
+</main>
+<script src="/inbox/inbox.js"></script>
+<script src="/ronin/nav.js" defer></script>
+</body>
+</html>
