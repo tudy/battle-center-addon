@@ -71,11 +71,13 @@ func Routes(mux *http.ServeMux, s *store.Store, token, haURL string, devices *au
 		return haURL != "" && len(header) > 7 && strings.HasPrefix(header, "Bearer ") && check(header)
 	}
 	// viewer is who asked: the person behind a live device key, else the household owner.
+	// A device key enrolled for no person is the owner's own device (SC1), so it is the household too.
 	viewer := func(header string) Viewer {
 		key, _ := strings.CutPrefix(header, "Bearer ")
 		if id, ok := whoDevice(devices, key); ok && dir != nil {
-			p, _ := dir.ByDevice(id)
-			return Viewer{Person: p.ID}
+			if p, ok := dir.ByDevice(id); ok {
+				return Viewer{Person: p.ID}
+			}
 		}
 		return Viewer{Household: true}
 	}

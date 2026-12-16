@@ -1,7 +1,9 @@
 package sweep
 
 import (
+	"context"
 	"encoding/json"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -46,18 +48,59 @@ func record(dir string, now time.Time, checkErr error) error {
 	return os.WriteFile(filepath.Join(dir, lastFile), b, 0o600)
 }
 
-// ReadLast returns the last sweep on record; Missing is set when there is none or it is older than 26 hours.
+// startedFile holds the first start; a fresh install is not missing a sweep until 26 hours after it.
+const startedFile = "started"
+
+// MarkStart writes the first start into dir. It does nothing once the file exists.
+func MarkStart(dir string, now time.Time) error {
+	if _, err := os.Stat(filepath.Join(dir, startedFile)); err == nil {
+		return nil
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, startedFile), []byte(now.Format(time.RFC3339)), 0o600)
+}
+
+// ReadLast returns the last sweep on record. Missing is set when the record is older than 26 hours; with no record,
+// it is set only once 26 hours have passed since the first start.
+// shortcut: a lost backup folder also loses the start marker; Watch writes a new one within the hour, so the alarm comes 26 h after the loss, not 26 h after the last sweep. Upgrade by keeping the marker next to the store.
 func ReadLast(dir string, now time.Time) Last {
 	var l Last
-	b, err := os.ReadFile(filepath.Join(dir, lastFile))
-	if err != nil || json.Unmarshal(b, &l) != nil || now.Sub(l.At) > staleAfter {
-		l.Missing = true
+	if b, err := os.ReadFile(filepath.Join(dir, lastFile)); err == nil && json.Unmarshal(b, &l) == nil {
+		l.Missing = now.Sub(l.At) > staleAfter
+		return l
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, startedFile)); err == nil {
+		if at, err := time.Parse(time.RFC3339, string(b)); err == nil {
+			l.Missing = now.Sub(at) > staleAfter
+		}
 	}
 	return l
 }
 
+// Watch checks for a missing sweep at start-up and then every hour, until ctx ends.
+func Watch(ctx context.Context, f *feed.Feed, dir string) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		now := time.Now()
+		if err := MarkStart(dir, now); err != nil {
+			log.Printf("backup start mark: %v", err)
+		}
+		if err := WatchMissing(f, dir, now); err != nil {
+			log.Printf("backup watch: %v", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
 // WatchMissing posts one Now line when no sweep ran in the last 26 hours (the hub was down at 05:00, or the folder is gone).
-// The next passing sweep clears it. Run it at start-up.
+// The next passing sweep clears it. Watch runs it at start-up and every hour.
 func WatchMissing(f *feed.Feed, dir string, now time.Time) error {
 	if !ReadLast(dir, now).Missing {
 		return nil

@@ -176,10 +176,8 @@ func wire(c cfg, s *store.Store, reg, act *actions.Registry, devices *auth.Devic
 	cardReg.Register(mode.Source(s))
 	cardReg.Register(routines.Cards(s))
 	feed.Routes(mux, fd)
-	sweep.Routes(mux, c.Backup) // BK1: GET /v1/health
-	if err := sweep.WatchMissing(fd, c.Backup, time.Now()); err != nil {
-		log.Printf("backup watch: %v", err)
-	}
+	sweep.Routes(mux, c.Backup)                        // BK1: GET /v1/health
+	go sweep.Watch(context.Background(), fd, c.Backup) // BK1b: missing-sweep check at start and every hour
 	mode.Routes(mux, s)
 	routines.Routes(mux, s)
 	watch.Routes(mux, s, door, fd, house)   // WT2: the watch snapshot and presses, behind the device-key door
@@ -217,8 +215,9 @@ func keyName(devices *auth.Devices) func(*http.Request) (string, bool) {
 func searchWho(devices *auth.Devices, dir *people.Directory) func(*http.Request) search.Viewer {
 	return func(r *http.Request) search.Viewer {
 		if id, ok := devices.Who(auth.Bearer(r)); ok {
-			p, _ := dir.ByDevice(id)
-			return search.Viewer{Viewer: p.ID}
+			if p, ok := dir.ByDevice(id); ok { // a key with no person is the owner's own device (SC1)
+				return search.Viewer{Viewer: p.ID}
+			}
 		}
 		return search.Viewer{All: true}
 	}
