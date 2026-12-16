@@ -7,6 +7,9 @@
   const UNDO_MS = 6000;
   const REFRESH_MS = 15000;
   // Entities the house tiles act on (contract/home, "Entities the rules name").
+  const ECOBEE = 'climate.ecobee';
+  const DYSON_FAN = 'fan.master_bedroom';
+  const DYSON_HEAT = 'climate.master_bedroom';
   const TV = 'media_player.living_room_lg_c2_tv';
   const SECTION = { dyson: 'climate', tv: 'devices', plan: 'rooms' };
   // The copy the mock-up shows under each mode; the labels and actions come from the hub (contract/modes).
@@ -84,6 +87,10 @@
       if (args.service === 'start' && was === 'docked') return { kind, args: { domain: 'vacuum', service: 'return_to_base', entityId: ids, data: {} } };
       if (args.service === 'return_to_base' && was === 'cleaning') return { kind, args: { domain: 'vacuum', service: 'start', entityId: ids, data: {} } };
       return null;
+    }
+    if (args.service === 'set_temperature' && ids.length === 1) {
+      const prev = { [ECOBEE]: house.climate.ecobee.target, [DYSON_HEAT]: house.climate.dyson.target }[ids[0]];
+      return prev == null ? null : { kind, args: { domain: args.domain, service: 'set_temperature', entityId: ids, data: { temperature: prev } } };
     }
     return null;
   }
@@ -192,10 +199,20 @@
     box.replaceChildren();
     const c = house.climate;
     const tile = (label, value) => { const t = el('div', 'tile'); t.append(el('span', 'muted', label), el('span', 'v', value)); return t; };
-    // Heat is desk only (SC2): the phone shows the temperatures and no controls for them.
     const ecobee = tile('Ecobee · heat', deg(c.ecobee.target));
+    const tgt = c.ecobee.target;
+    const row = el('div', 'r');
+    row.append(hbtn('−', () => command('Ecobee ' + (tgt - 1) + '°', 'ha.service', { domain: 'climate', service: 'set_temperature', entityId: [ECOBEE], data: { temperature: tgt - 1 } }), 'sm'));
+    row.append(hbtn('+', () => command('Ecobee ' + (tgt + 1) + '°', 'ha.service', { domain: 'climate', service: 'set_temperature', entityId: [ECOBEE], data: { temperature: tgt + 1 } }), 'sm'));
+    row.firstChild.disabled = row.firstChild.disabled || tgt == null;
+    row.lastChild.disabled = row.lastChild.disabled || tgt == null;
+    ecobee.append(row);
     const dyson = tile('Dyson · fan', c.pm25 == null ? '–' : 'PM2.5 ' + Math.round(c.pm25));
     dyson.classList.toggle('bad', c.pm25 != null && c.pm25 >= 35);
+    const drow = el('div', 'r');
+    drow.append(hbtn('Auto', () => command('Dyson on Auto', 'ha.service', { domain: 'fan', service: 'turn_on', entityId: [DYSON_FAN], data: { preset_mode: 'Auto' } }), 'sm'));
+    drow.append(hbtn('Off', () => command('Dyson off', 'ha.service', { domain: 'fan', service: 'turn_off', entityId: [DYSON_FAN], data: {} }), 'sm'));
+    dyson.append(drow);
     box.append(ecobee, dyson);
     if (house.vacuum) {
       const v = house.vacuum;

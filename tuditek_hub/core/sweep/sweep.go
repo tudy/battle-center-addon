@@ -64,7 +64,11 @@ func Check(storePath, backupDir string, key []byte, now time.Time) error {
 
 // Sweep runs Check and reports the result into Now: a failure posts an item, a pass clears one left by an earlier failure.
 func Sweep(f *feed.Feed, storePath, backupDir string, key []byte, now time.Time) error {
-	if err := Check(storePath, backupDir, key, now); err != nil {
+	err := Check(storePath, backupDir, key, now)
+	if rerr := record(backupDir, now, err); rerr != nil && err == nil {
+		err = rerr // a hub that cannot write its health note is not backing up either
+	}
+	if err != nil {
 		return f.Post(cards.Card{
 			ID:    itemID,
 			Kind:  cards.KindMessage,
