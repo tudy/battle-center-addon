@@ -167,3 +167,18 @@ func TestCurrentRun(t *testing.T) {
 		t.Fatalf("slack: want 60, got %v", c.SlackSeconds)
 	}
 }
+
+// RL6: phones before the fix sent steps.actions and schedules.days as JSON text; one such row broke GET /v1/routines.
+func TestRoutinesReadsTextLists(t *testing.T) {
+	s, mux := setup(t)
+	put(t, s, "routines", "r1", map[string]any{"id": "r1", "name": "Morning", "color": "accent", "mode": "timed", "owner": "tudy"})
+	put(t, s, "steps", "s1", map[string]any{"id": "s1", "routineId": "r1", "order": 0, "name": "Brush", "seconds": 60, "minSeconds": 60, "actions": `[{"phase":"start","kind":"open","args":{}}]`})
+	put(t, s, "schedules", "c1", map[string]any{"id": "c1", "routineId": "r1", "time": "07:00", "days": "[1,2]"})
+	if w := get(t, mux, "GET", "/v1/routines", ""); w.Code != http.StatusOK {
+		t.Fatalf("GET /v1/routines = %d %s", w.Code, w.Body)
+	}
+	sn, err := read(s)
+	if err != nil || len(sn.steps[0].Actions) != 1 || len(sn.schedules[0].Days) != 2 {
+		t.Fatalf("read = %+v, %v", sn, err)
+	}
+}

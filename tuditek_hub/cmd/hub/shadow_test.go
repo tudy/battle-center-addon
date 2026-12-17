@@ -123,7 +123,7 @@ func TestReleaseCardOnReplayedDay(t *testing.T) {
 // The release card's route sits behind the same key check as the rest of /v1 on the shadow hub.
 func TestShadowDiffNeedsAKey(t *testing.T) {
 	data := t.TempDir()
-	h, err := newHub(cfg{
+	h, err := newHub(t.Context(), cfg{
 		Token:      "setup-token",
 		DB:         filepath.Join(data, "sync.db"),
 		Devices:    filepath.Join(data, "devices.json"),
@@ -135,7 +135,7 @@ func TestShadowDiffNeedsAKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { h.live.Close() })
+	t.Cleanup(func() { h.Close(); h.live.Close() })
 	get := func(bearer string) int {
 		req := httptest.NewRequest("GET", "/v1/shadow/diff", nil)
 		if bearer != "" {

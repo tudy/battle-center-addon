@@ -15,7 +15,7 @@ import (
 // The journey: the wired hub answers its routes on 127.0.0.1 with a temp store; the key sits outside the data folder.
 func TestWiredJourney(t *testing.T) {
 	data := t.TempDir()
-	h, err := newHub(cfg{
+	h, err := newHub(t.Context(), cfg{
 		Token:   "setup-token",
 		DB:      filepath.Join(data, "sync.db"),
 		Devices: filepath.Join(data, "devices.json"),
@@ -26,7 +26,7 @@ func TestWiredJourney(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { h.live.Close() }) // Windows cannot delete the temp folder while the store is open
+	t.Cleanup(func() { h.Close(); h.live.Close() }) // Windows cannot delete the temp folder while the store is open
 	id, key, err := h.devices.Enroll("Test phone")
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +66,7 @@ func TestWiredJourney(t *testing.T) {
 func TestStartsWithoutKeyPath(t *testing.T) {
 	data := t.TempDir()
 	backup := t.TempDir()
-	h, err := newHub(cfg{
+	h, err := newHub(t.Context(), cfg{
 		DB:      filepath.Join(data, "sync.db"),
 		Devices: filepath.Join(data, "devices.json"),
 		People:  filepath.Join(data, "people.json"),
@@ -75,7 +75,7 @@ func TestStartsWithoutKeyPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the hub must start with no KEY_PATH: %v", err)
 	}
-	t.Cleanup(func() { h.live.Close() })
+	t.Cleanup(func() { h.Close(); h.live.Close() })
 	h.daily()
 	if _, err := os.Stat(filepath.Join(backup, "sync-"+time.Now().Format("2006-01-02")+".sealed")); err != nil {
 		t.Fatalf("no backup written with no key: %v", err)
@@ -85,7 +85,7 @@ func TestStartsWithoutKeyPath(t *testing.T) {
 // A key inside the data folder is refused by LoadKey, so the hub starts without a key rather than stopping.
 func TestKeyInsideDataFolderStartsWithoutKey(t *testing.T) {
 	data := t.TempDir()
-	h, err := newHub(cfg{
+	h, err := newHub(t.Context(), cfg{
 		DB:      filepath.Join(data, "sync.db"),
 		Devices: filepath.Join(data, "devices.json"),
 		People:  filepath.Join(data, "people.json"),
@@ -94,7 +94,7 @@ func TestKeyInsideDataFolderStartsWithoutKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a key inside the data folder must not stop the hub: %v", err)
 	}
-	t.Cleanup(func() { h.live.Close() })
+	t.Cleanup(func() { h.Close(); h.live.Close() })
 }
 
 // run.sh makes the key on the first start and keeps it on the second; the hub binary is built from this repo.
