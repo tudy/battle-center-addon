@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en" class="rn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pair a device · TudiTek hub</title>
+<link rel="stylesheet" href="/ronin/tokens.css">
+<link rel="stylesheet" href="/ronin/components.css">
+<link rel="stylesheet" href="/ronin/wordmark.css">
+<style>
+  [hidden]{display:none!important}
+  body{margin:0;min-height:100vh;background:var(--rn-void,#000);color:var(--rn-text);font-size:18px;line-height:1.45}
+  main{max-width:720px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:20px}
+  .top{display:flex;align-items:center;gap:16px}
+  .top .rn-btn,.rn-btn{min-height:56px;min-width:56px;font-size:18px}
+  .rn-wordmark i{font-size:14px}
+  .card{padding:20px;display:grid;gap:14px;justify-items:start}
+  h1{font-size:28px;margin:0}
+  p{margin:0}
+  .muted{color:var(--rn-text-muted)}
+  .qr{justify-self:center;width:min(100%,420px);aspect-ratio:1;background:#fff;border-radius:12px;padding:0;line-height:0}
+  .qr svg{width:100%;height:100%}
+  .left{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+  .done{font-size:24px;font-weight:600;color:var(--rn-ok-text,var(--rn-text))}
+  .key{display:grid;gap:12px;width:100%}
+  .key input{min-height:56px;font-size:18px;padding:0 14px;width:100%;box-sizing:border-box;background:var(--rn-raised);color:var(--rn-text);border:1px solid var(--rn-edge);border-radius:8px}
+  ol{margin:0;padding-left:24px;display:grid;gap:6px}
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <a class="rn-btn" href="/">Hub</a>
+    <span class="rn-wordmark small"><b>TUDI<em>TEK</em></b><i>HUB</i></span>
+  </header>
+  <h1>Pair a device</h1>
+
+  <section id="status" class="rn-panel card" aria-live="polite">
+    <p id="status-text">Making a pairing code…</p>
+    <form id="key-form" class="key" hidden>
+      <label for="key-input">Setup token or Home Assistant sign-in</label>
+      <input id="key-input" type="password" autocomplete="off">
+      <button class="rn-btn primary" type="submit">Sign in</button>
+    </form>
+    <button id="retry" class="rn-btn" type="button" hidden>Try again</button>
+  </section>
+
+  <section id="show" class="rn-panel card" hidden>
+    <ol>
+      <li>On the phone or tablet, open Battle Center.</li>
+      <li>Tap <b>Pair with the hub</b> and point it at this code.</li>
+    </ol>
+    <div id="qr" class="qr"></div>
+    <p class="left" id="left" aria-live="off"></p>
+    <p class="muted">The code works once, for 5 minutes. It does not hold the setup token.</p>
+  </section>
+
+  <section id="result" class="rn-panel card" aria-live="polite" hidden>
+    <p id="result-text"></p>
+    <button id="again" class="rn-btn primary" type="button">Pair another device</button>
+  </section>
+</main>
+<script type="module" src="/pair/pair.js"></script>
+</body>
+</html>

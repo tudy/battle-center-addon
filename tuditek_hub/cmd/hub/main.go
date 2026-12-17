@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/tudy/tuditek-hub/boards/imported"
@@ -61,6 +62,7 @@ type cfg struct {
 	DB, Devices, People, Backup  string // the data file (its folder is the data folder), devices, people, backup folder
 	Key                          string // the sealing key; must sit outside the data folder
 	ShadowPort                   string // empty: no shadow hub
+	PairHosts                    string // hub addresses for the pairing QR, home first then the Tailscale name (QR1)
 }
 
 // hub is the running wiring: the live hub, and the shadow hub when SHADOW_PORT is set.
@@ -201,8 +203,10 @@ func wire(bg *background, c cfg, s *store.Store, reg, act *actions.Registry, dev
 	if extra != nil {
 		extra(mux) // before sync.Routes guards the mux
 	}
-	auth.Routes(mux, devices, c.Token)                                                           // enrol and revoke devices; the setup token is the owner's
-	h := webview.Wrap(tasks.Watch(sync.Routes(mux, s, c.Token, c.HAURL, devices, dir), s, door)) // the page is public; the data is not
+	auth.Routes(mux, devices, c.Token) // enrol and revoke devices; the setup token is the owner's
+	pair := auth.NewPairing(devices, strings.Fields(c.PairHosts))
+	pair.Routes(mux)                                                                                        // QR1: the owner makes one-time codes; the claim itself is answered before the guard
+	h := webview.Wrap(pair.Wrap(tasks.Watch(sync.Routes(mux, s, c.Token, c.HAURL, devices, dir), s, door))) // the page is public; the data is not
 	return h, fd
 }
 
@@ -340,6 +344,7 @@ func main() {
 		Backup:     env("BACKUP_PATH", "/backup"),
 		Key:        os.Getenv("KEY_PATH"),
 		ShadowPort: os.Getenv("SHADOW_PORT"),
+		PairHosts:  os.Getenv("PAIR_HOSTS"),
 	}
 	h, err := newHub(context.Background(), c)
 	if err != nil {
