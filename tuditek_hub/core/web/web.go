@@ -10,7 +10,7 @@ import (
 	assets "github.com/tudy/tuditek-hub/web"
 )
 
-// Wrap answers GET for the page files itself (the Routines, Inbox, Home and Boards pages live under /routines/, /inbox/, /home/ and /boards/; a board page is /boards/{slug}/, which has no dot in it) and passes everything else to next.
+// Wrap answers GET for the page files itself (the Routines, Inbox, Home and Boards pages live under /routines/, /inbox/, /home/, /boards/ and /pair/; a board page is /boards/{slug}/, which has no dot in it) and passes everything else to next.
 func Wrap(next http.Handler) http.Handler {
 	sub, err := fs.Sub(assets.Assets, ".")
 	if err != nil {
@@ -19,7 +19,7 @@ func Wrap(next http.Handler) http.Handler {
 	files := http.FileServerFS(sub)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
-		if r.Method == http.MethodGet && (p == "/" || p == "/index.html" || p == "/cards.js" || strings.HasPrefix(p, "/ronin/") || strings.HasPrefix(p, "/routines/") || strings.HasPrefix(p, "/inbox/") || strings.HasPrefix(p, "/home/") || strings.HasPrefix(p, "/search/") || p == "/boards/" || p == "/boards/index.html" || (strings.HasPrefix(p, "/boards/") && (strings.HasSuffix(p, ".css") || strings.HasSuffix(p, ".js")))) {
+		if r.Method == http.MethodGet && (p == "/" || p == "/index.html" || p == "/cards.js" || strings.HasPrefix(p, "/ronin/") || strings.HasPrefix(p, "/routines/") || strings.HasPrefix(p, "/inbox/") || strings.HasPrefix(p, "/home/") || strings.HasPrefix(p, "/search/") || strings.HasPrefix(p, "/pair/") || p == "/boards/" || p == "/boards/index.html" || (strings.HasPrefix(p, "/boards/") && (strings.HasSuffix(p, ".css") || strings.HasSuffix(p, ".js")))) {
 			files.ServeHTTP(w, r)
 			return
 		}
