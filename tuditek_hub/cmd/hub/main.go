@@ -76,9 +76,11 @@ type hub struct {
 	shadow        *shadow.Copy
 	mirror        *mirror.Mirror   // nil without a Home Assistant token
 	rec           *replay.Recorder // the house recording; nil without a Home Assistant token
+	bg            *background      // the goroutines newHub started; Close stops them
 }
 
-func newHub(c cfg) (*hub, error) {
+// newHub wires the hub. ctx bounds the goroutines it starts; main passes one that lives for the process.
+func newHub(parent context.Context, c cfg) (*hub, error) {
 	devices, err := auth.Open(c.Devices) // one revocable key per device
 	if err != nil {
 		return nil, err
@@ -100,16 +102,18 @@ func newHub(c cfg) (*hub, error) {
 	if c.HAToken != "" {
 		m = mirror.New(c.HAWS, c.HAToken)
 	}
-	h := &hub{c: c, live: s, devices: devices, people: dir, key: key, mirror: m}
+	ctx, cancel := context.WithCancel(parent)
+	h := &hub{c: c, live: s, devices: devices, people: dir, key: key, mirror: m, bg: &background{ctx: ctx, cancel: cancel}}
 	if m != nil {
 		h.rec = replay.New(filepath.Join(filepath.Dir(c.DB), "replay"), m.TimeZone, home.Recorded)
 		m.Subscribe(h.rec.Line)
 	}
-	h.handler, h.fd = wire(c, s, reg, reg, devices, dir, m, key, nil)
+	h.handler, h.fd = wire(h.bg, c, s, reg, reg, devices, dir, m, key, nil)
 	if c.ShadowPort != "" {
 		// The shadow keeps its copy in memory, so no plain copy of the data is written to disk.
 		ss, err := store.OpenStore(":memory:")
 		if err != nil {
+			h.Close()
 			return nil, err
 		}
 		sreg := actions.NewRegistry()
@@ -125,7 +129,7 @@ func newHub(c cfg) (*hub, error) {
 			}
 			return time.Local
 		}
-		sh, sfd := wire(c, ss, sreg, sreg.Shadow(), devices, dir, m, key, func(mux *http.ServeMux) { diff.Routes(mux, dl, zone) })
+		sh, sfd := wire(h.bg, c, ss, sreg, sreg.Shadow(), devices, dir, m, key, func(mux *http.ServeMux) { diff.Routes(mux, dl, zone) })
 		h.shadow = shadow.New(s, ss)
 		h.shadowHandler = sh
 		if m != nil {
@@ -157,7 +161,7 @@ func liveAlerts(ents []mirror.Entity, local string) []string {
 
 // wire mounts every module on one mux. reg gets the modules' kinds; act is what serves actions (the shadow's
 // Shadow registry on the shadow hub, so its actions are only logged). extra, if set, mounts more routes behind the same guard.
-func wire(c cfg, s *store.Store, reg, act *actions.Registry, devices *auth.Devices, dir *people.Directory, m *mirror.Mirror, key []byte, extra func(*http.ServeMux)) (http.Handler, *feed.Feed) {
+func wire(bg *background, c cfg, s *store.Store, reg, act *actions.Registry, devices *auth.Devices, dir *people.Directory, m *mirror.Mirror, key []byte, extra func(*http.ServeMux)) (http.Handler, *feed.Feed) {
 	mux := http.NewServeMux()
 	door := actions.Routes(mux, s, act)
 	door.Caller = keyName(devices) // HB21: a device key may only act as its own device
@@ -166,7 +170,7 @@ func wire(c cfg, s *store.Store, reg, act *actions.Registry, devices *auth.Devic
 	tasks.Register(reg, s)
 	mode.Register(reg, s, fd)
 	feed.RegisterNotify(reg, fd)
-	moderules.Watch(s, door, fd) // runs each mode's actions once when the mode changes
+	bg.stops = append(bg.stops, moderules.Watch(s, door, fd)) // runs each mode's actions once when the mode changes
 	moderules.Routes(mux, s)
 	triggers.Routes(mux, s, door, fd)
 	house := houseSource(m)
@@ -176,8 +180,12 @@ func wire(c cfg, s *store.Store, reg, act *actions.Registry, devices *auth.Devic
 	cardReg.Register(mode.Source(s))
 	cardReg.Register(routines.Cards(s))
 	feed.Routes(mux, fd)
-	sweep.Routes(mux, c.Backup)                        // BK1: GET /v1/health
-	go sweep.Watch(context.Background(), fd, c.Backup) // BK1b: missing-sweep check at start and every hour
+	sweep.Routes(mux, c.Backup) // BK1: GET /v1/health
+	bg.wait.Add(1)              // BK1b: missing-sweep check at start and every hour
+	go func() {
+		defer bg.wait.Done()
+		sweep.Watch(bg.ctx, fd, c.Backup)
+	}()
 	mode.Routes(mux, s)
 	routines.Routes(mux, s)
 	watch.Routes(mux, s, door, fd, house)   // WT2: the watch snapshot and presses, behind the device-key door
@@ -333,7 +341,7 @@ func main() {
 		Key:        os.Getenv("KEY_PATH"),
 		ShadowPort: os.Getenv("SHADOW_PORT"),
 	}
-	h, err := newHub(c)
+	h, err := newHub(context.Background(), c)
 	if err != nil {
 		log.Fatal(err)
 	}

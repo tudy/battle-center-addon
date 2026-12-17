@@ -22,16 +22,16 @@ type Routine struct {
 
 // Step is one row of the steps table. Seconds and MinSeconds are whole seconds.
 type Step struct {
-	ID         string   `json:"id"`
-	RoutineID  string   `json:"routineId"`
-	Order      int      `json:"order"`
-	Name       string   `json:"name"`
-	Emoji      string   `json:"emoji"`
-	Seconds    int      `json:"seconds"`
-	MinSeconds int      `json:"minSeconds"`
-	Optional   bool     `json:"optional"`
-	Note       string   `json:"note"`
-	Actions    []Action `json:"actions"`
+	ID         string           `json:"id"`
+	RoutineID  string           `json:"routineId"`
+	Order      int              `json:"order"`
+	Name       string           `json:"name"`
+	Emoji      string           `json:"emoji"`
+	Seconds    int              `json:"seconds"`
+	MinSeconds int              `json:"minSeconds"`
+	Optional   bool             `json:"optional"`
+	Note       string           `json:"note"`
+	Actions    jsonList[Action] `json:"actions"`
 }
 
 // Action is one entry of a step's actions. Args stays raw because the kind decides its shape.
@@ -43,11 +43,11 @@ type Action struct {
 
 // Schedule is one row of the schedules table. Days use ISO weekdays, Monday = 1.
 type Schedule struct {
-	ID        string `json:"id"`
-	RoutineID string `json:"routineId"`
-	Time      string `json:"time"`
-	Days      []int  `json:"days"`
-	Alarm     bool   `json:"alarm"`
+	ID        string        `json:"id"`
+	RoutineID string        `json:"routineId"`
+	Time      string        `json:"time"`
+	Days      jsonList[int] `json:"days"`
+	Alarm     bool          `json:"alarm"`
 }
 
 // Run is one row of the runs table. Times are epoch milliseconds.
@@ -275,3 +275,14 @@ func Learn(planned int, history []StepRun) *int {
 
 // Stale is rule 6: an action received more than two minutes after it was issued never runs.
 func Stale(issuedAt, receivedAt int64) bool { return receivedAt-issuedAt > 120000 }
+
+// jsonList reads a JSON array, or the same array sent as JSON text (Battle Center before RL6 did that).
+type jsonList[T any] []T
+
+func (l *jsonList[T]) UnmarshalJSON(b []byte) error {
+	var text string
+	if json.Unmarshal(b, &text) == nil {
+		b = []byte(text)
+	}
+	return json.Unmarshal(b, (*[]T)(l))
+}
