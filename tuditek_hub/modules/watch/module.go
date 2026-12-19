@@ -1,4 +1,4 @@
-// Package watch serves the hub's side of the Fenix 8 watch contract (contract/watch, version 7): the snapshot the
+// Package watch serves the hub's side of the Fenix 8 watch contract (contract/watch, version 8): the snapshot the
 // watch shows (GET /v1/watch) and the presses it sends (POST /v1/watch/press). Routine presses go through
 // routines.Press, the routines module's own action; an action press runs the current step's own action through the door.
 package watch
@@ -44,6 +44,7 @@ type snapshot struct {
 	At  int64  `json:"at"`
 	Now struct {
 		Count int `json:"count"`
+		Done  int `json:"done"`
 	} `json:"now"`
 	NextTask *nextTask `json:"nextTask"`
 	Streak   struct {
@@ -55,8 +56,12 @@ type snapshot struct {
 		Count int `json:"count"`
 	} `json:"parcels"` // shortcut: deliveries are not built yet, always 0
 	Home struct {
-		Summary string `json:"summary"`
+		Summary string  `json:"summary"`
+		Lights  []light `json:"lights"`
 	} `json:"home"`
+	Sleep    *sleep    `json:"sleep"`
+	Calendar *calendar `json:"calendar"`
+	Alarm    *alarm    `json:"alarm"`
 }
 
 // stepView is one step of the routine (contract/watch "Snapshot"). Actions keep their index in the step's actions.

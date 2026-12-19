@@ -11,7 +11,7 @@ import (
 )
 
 // Groups is the fixed order of the answer (rule 6).
-var Groups = []string{"tasks", "routines", "boards", "notes", "inbox", "log"}
+var Groups = []string{"tasks", "routines", "boards", "notes", "shares", "inbox", "log"}
 
 const (
 	maxQuery   = 200 // characters of the query that are read

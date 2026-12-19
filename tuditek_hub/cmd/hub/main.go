@@ -189,7 +189,10 @@ func wire(bg *background, c cfg, s *store.Store, reg, act *actions.Registry, dev
 		sweep.Watch(bg.ctx, fd, c.Backup)
 	}()
 	mode.Routes(mux, s)
-	routines.Routes(mux, s)
+	routines.Routes(mux, s, house) // UX3c: skipToday and the builder's pickers read the mirror
+	if m != nil {
+		m.Subscribe(routines.NewTriggers(s, door, fd, m.TimeZone).Line) // UX3b: get home, leave, sunset and device changes start routines
+	}
 	watch.Routes(mux, s, door, fd, house)   // WT2: the watch snapshot and presses, behind the device-key door
 	boards.Routes(mux, s, devices, dir, fd) // stage 2b boards calls and refresh runs, behind the device-key door
 	// SR1 one search box, behind the device-key door
@@ -324,7 +327,8 @@ func main() {
 		os.Exit(newKey(os.Args[2])) // run.sh on first start
 	}
 	var opts struct {
-		Token string `json:"token"`
+		Token     string `json:"token"`
+		PairHosts string `json:"pair_hosts"` // add-on option; PAIR_HOSTS wins when set
 	}
 	opts.Token = os.Getenv("HUB_TOKEN")
 	if b, err := os.ReadFile(env("OPTIONS_PATH", "/data/options.json")); err == nil && opts.Token == "" {
@@ -344,7 +348,7 @@ func main() {
 		Backup:     env("BACKUP_PATH", "/backup"),
 		Key:        os.Getenv("KEY_PATH"),
 		ShadowPort: os.Getenv("SHADOW_PORT"),
-		PairHosts:  os.Getenv("PAIR_HOSTS"),
+		PairHosts:  env("PAIR_HOSTS", opts.PairHosts),
 	}
 	h, err := newHub(context.Background(), c)
 	if err != nil {

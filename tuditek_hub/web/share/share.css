@@ -1,0 +1,22 @@
+/* The share page. Ronin tokens only; body 18 px, nothing under 14 px, every control at least 56 px. */
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:var(--rn-void,#000);color:var(--rn-text);font-size:18px;line-height:1.45}
+main{max-width:720px;margin:0 auto;padding:16px 16px 32px;display:grid;gap:20px}
+.top,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.actions{justify-content:flex-end}
+.rn-btn{min-height:56px;min-width:56px;font-size:18px}
+.rn-wordmark i{font-size:14px}
+.rn-title{font-size:26px;margin:0;overflow-wrap:anywhere}
+#share-view{display:grid;gap:14px}
+.card{padding:16px 20px;display:grid;gap:10px}
+.key{display:grid;gap:12px}
+.key input{min-height:56px;font-size:18px;padding:0 14px;box-sizing:border-box;width:100%;background:var(--rn-raised);color:var(--rn-text);border:1px solid var(--rn-edge);border-radius:8px}
+.notice{margin:0;font-size:18px;color:var(--rn-attention-text)}
+.meta{margin:0;color:var(--rn-text-muted);font-size:18px}
+.label{margin:0;font-size:14px;font-weight:600;color:var(--rn-text-muted)}
+.body-text{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.link{margin:0;overflow-wrap:anywhere;font-family:ui-monospace,monospace;font-size:18px}
+.fields{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 14px}
+.fields dt{color:var(--rn-text-muted)}
+.fields dd{margin:0;overflow-wrap:anywhere}
+#photo img{max-width:100%;height:auto;border-radius:8px;display:block}

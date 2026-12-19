@@ -37,7 +37,7 @@ const (
 )
 
 // SearchFields lists what search can find in this module. Text from outside is untrusted.
-var SearchFields = []string{"title", "text", "subject", "url"}
+var SearchFields = []string{"title", "text", "subject", "url", "fileName"}
 
 var inlineTypes = map[string]bool{"image/png": true, "image/jpeg": true, "image/webp": true, "image/gif": true}
 

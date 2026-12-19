@@ -18,6 +18,10 @@ type Routine struct {
 	TaskID  *string `json:"taskId"`
 	Owner   string  `json:"owner"`
 	Shared  bool    `json:"shared"`
+	// UX3 options. Missing reads as the default: start "ask", tellOn phone, no skipCalendar.
+	Start        string    `json:"start,omitempty"`
+	TellOn       *[]TellTo `json:"tellOn,omitempty"`
+	SkipCalendar *string   `json:"skipCalendar,omitempty"`
 }
 
 // Step is one row of the steps table. Seconds and MinSeconds are whole seconds.
@@ -32,6 +36,10 @@ type Step struct {
 	Optional   bool             `json:"optional"`
 	Note       string           `json:"note"`
 	Actions    jsonList[Action] `json:"actions"`
+	// UX3 step kinds. Missing kind is a timer.
+	Kind   string   `json:"kind,omitempty"`
+	Items  []string `json:"items,omitempty"`
+	Breath *Breath  `json:"breath,omitempty"`
 }
 
 // Action is one entry of a step's actions. Args stays raw because the kind decides its shape.

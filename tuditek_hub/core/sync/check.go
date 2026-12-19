@@ -2,6 +2,7 @@ package sync
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sync"
 
@@ -15,6 +16,20 @@ var (
 	checks  = map[string]func(json.RawMessage) error{}
 	befores []func(*store.Store, []store.Change) ([]store.Change, error)
 )
+
+// BadRequest marks a check's error as a 400 instead of the default 422 (a contract that names 400 uses it).
+func BadRequest(err error) error { return badRequest{err} }
+
+type badRequest struct{ error }
+
+func (b badRequest) Unwrap() error { return b.error }
+
+func statusOf(err error) int {
+	if errors.As(err, new(badRequest)) {
+		return 400
+	}
+	return 422
+}
 
 // Check registers fn as the field rules of table: it sees the data of every change (deletes excepted) of that table.
 func Check(table string, fn func(data json.RawMessage) error) {

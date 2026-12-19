@@ -39,6 +39,7 @@ type snapshot struct {
 	steps     []Step
 	schedules []Schedule
 	runs      []Run
+	starts    []Start
 }
 
 func read(s *store.Store) (snapshot, error) {
@@ -53,7 +54,10 @@ func read(s *store.Store) (snapshot, error) {
 	if sn.schedules, err = load[Schedule](s, "schedules"); err != nil {
 		return sn, err
 	}
-	sn.runs, err = load[Run](s, "runs")
+	if sn.runs, err = load[Run](s, "runs"); err != nil {
+		return sn, err
+	}
+	sn.starts, err = load[Start](s, startsTable)
 	return sn, err
 }
 
@@ -106,12 +110,22 @@ type routineView struct {
 	Steps     []Step     `json:"steps"`
 	Schedules []Schedule `json:"schedules"`
 	LastRun   *Run       `json:"lastRun"`
+	Starts    []Start    `json:"starts"`    // UX3c: the routine_starts rows, not deleted
+	SkipToday bool       `json:"skipToday"` // UX3c: rule 3's holiday test now
 }
 
-func views(sn snapshot) []routineView {
+// views builds GET /v1/routines. calState gives the mirror state of a calendar entity ("" when missing).
+func views(sn snapshot, calState func(string) string) []routineView {
 	out := []routineView{}
 	for _, r := range sn.routines {
-		out = append(out, routineView{Routine: r, Steps: sn.stepsFor(r.ID), Schedules: sn.schedulesFor(r.ID), LastRun: sn.lastRun(r.ID)})
+		starts := []Start{}
+		for _, st := range sn.starts {
+			if st.RoutineID == r.ID {
+				starts = append(starts, st)
+			}
+		}
+		out = append(out, routineView{Routine: r, Steps: sn.stepsFor(r.ID), Schedules: sn.schedulesFor(r.ID), LastRun: sn.lastRun(r.ID),
+			Starts: starts, SkipToday: r.SkipCalendar != nil && calState(*r.SkipCalendar) == "on"})
 	}
 	return out
 }
@@ -221,7 +235,8 @@ type planBody struct {
 
 // Routes serves GET /v1/routines, GET /v1/routines/current and POST /v1/routines/{id}/plan on mux.
 // The caller registers them on the guarded mux, like the other modules' routes.
-func Routes(mux *http.ServeMux, s *store.Store) {
+// h is the house (the Home Assistant mirror) that skipToday and GET /v1/routines/sources read; nil reads as empty.
+func Routes(mux *http.ServeMux, s *store.Store, h House) {
 	reply := func(w http.ResponseWriter, v any, err error) {
 		if err != nil {
 			http.Error(w, err.Error(), 500)
@@ -232,7 +247,10 @@ func Routes(mux *http.ServeMux, s *store.Store) {
 	}
 	mux.HandleFunc("GET /v1/routines", func(w http.ResponseWriter, r *http.Request) {
 		sn, err := read(s)
-		reply(w, views(sn), err)
+		reply(w, views(sn, calendarState(h)), err)
+	})
+	mux.HandleFunc("GET /v1/routines/sources", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, sourcesOf(h), nil)
 	})
 	mux.HandleFunc("GET /v1/routines/current", func(w http.ResponseWriter, r *http.Request) {
 		sn, err := read(s)
