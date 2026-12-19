@@ -17,18 +17,19 @@ import (
 
 // The entities the rules name (contract/home, "Entities the rules name").
 const (
-	dyFan    = "fan.master_bedroom"
-	dyClim   = "climate.master_bedroom"
-	dyNight  = "switch.master_bedroom_night_mode"
-	ecobee   = "climate.ecobee"
-	tvID     = "media_player.living_room_lg_c2_tv"
-	tabBatt  = "sensor.galaxy_tab_battery_level"
-	tabState = "sensor.galaxy_tab_battery_state"
-	pm25ID   = "sensor.master_bedroom_pm_2_5"
-	filterID = "sensor.master_bedroom_filter_life"
+	dyFan     = "fan.master_bedroom"
+	dyClim    = "climate.master_bedroom"
+	dyNight   = "switch.master_bedroom_night_mode"
+	ecobee    = "climate.ecobee"
+	tvID      = "media_player.living_room_lg_c2_tv"
+	tabBatt   = "sensor.galaxy_tab_battery_level"
+	tabState  = "sensor.galaxy_tab_battery_state"
+	pm25ID    = "sensor.master_bedroom_pm_2_5"
+	filterID  = "sensor.master_bedroom_filter_life"
+	weatherID = "weather.home"
 )
 
-var roles = []string{dyFan, dyClim, dyNight, ecobee, tvID, tabState, pm25ID, filterID}
+var roles = []string{dyFan, dyClim, dyNight, ecobee, tvID, tabState, pm25ID, filterID, weatherID}
 
 var roomNames = map[string]string{"living": "living room", "kitchen": "kitchen", "bath": "bathroom", "bed": "bedroom"}
 
@@ -89,6 +90,7 @@ type Climate struct {
 	Dyson         Dyson    `json:"dyson"`
 	PM25          *float64 `json:"pm25"`
 	FilterPercent *float64 `json:"filterPercent"`
+	Outside       *float64 `json:"outside"`
 }
 
 type Ecobee struct {
@@ -288,6 +290,7 @@ func TakeSnapshot(ents []mirror.Entity) Snapshot {
 			Speed: speed, Night: m[dyNight].State == "on"},
 		PM25:          numP(m[pm25ID].State),
 		FilterPercent: numP(m[filterID].State),
+		Outside:       numP(attr(weatherID, "temperature")),
 	}
 	for _, e := range sorted {
 		if dom(e.EntityID) == "vacuum" {
