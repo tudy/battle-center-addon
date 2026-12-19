@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en" class="rn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shared item · TudiTek hub</title>
+<link rel="stylesheet" href="/ronin/tokens.css">
+<link rel="stylesheet" href="/ronin/components.css">
+<link rel="stylesheet" href="/ronin/wordmark.css">
+<link rel="stylesheet" href="/share/share.css">
+</head>
+<body>
+<main>
+  <header class="top">
+    <a class="rn-btn" href="/">Hub</a>
+    <span class="rn-wordmark small"><b>TUDI<em>TEK</em></b><i>HUB</i></span>
+  </header>
+
+  <section id="status" class="rn-panel card" aria-live="polite">
+    <p id="status-text">Loading the share…</p>
+    <form id="key-form" class="key" hidden>
+      <label for="key-input">Hub key</label>
+      <input id="key-input" type="password" autocomplete="off">
+      <button class="rn-btn primary" type="submit">Save key</button>
+    </form>
+    <button id="retry" class="rn-btn" type="button" hidden>Try again</button>
+  </section>
+
+  <section id="share-view" aria-labelledby="share-title" hidden>
+    <p id="kind" class="meta"></p>
+    <h1 id="share-title" class="rn-title"></h1>
+    <p id="notice" class="notice" role="alert" hidden></p>
+
+    <div id="photo" class="rn-panel card" hidden></div>
+
+    <div id="body" class="rn-panel card" hidden>
+      <h2 id="text-label" class="label">Text</h2>
+      <p id="text" class="body-text"></p>
+      <h2 class="label" id="subject-label" hidden>Subject</h2>
+      <p id="subject" class="body-text" hidden></p>
+      <h2 class="label" id="link-label" hidden>Link (not opened or previewed)</h2>
+      <p id="link" class="link" hidden></p>
+    </div>
+
+    <div id="suggest" class="rn-panel card">
+      <p class="meta">Goes to <b id="place"></b></p>
+      <p id="why" class="meta"></p>
+      <dl id="fields" class="fields"></dl>
+    </div>
+
+    <div id="actions" class="actions">
+      <button id="download" class="rn-btn" type="button" hidden>Download file</button>
+      <button id="dismiss" class="rn-btn" type="button">Dismiss</button>
+      <button id="file" class="rn-btn primary" type="button">File</button>
+    </div>
+    <p id="done" class="notice" role="status" hidden></p>
+    <p class="meta"><a href="/">Back to the hub</a></p>
+  </section>
+</main>
+<script src="/share/share.js"></script>
+<script src="/ronin/nav.js" defer></script>
+</body>
+</html>

@@ -18,6 +18,7 @@ func CoreSources() []Source {
 		table("tasks", "tasks", "title", nil, "due", "/tasks/{id}", false),
 		routines(),
 		notes(),
+		shares(),
 		table("inbox", "inbox_messages", "conversationName", []string{"sender", "text"}, "text", "/inbox/{app}/{conversationId}", true),
 		logCards(),
 	}
@@ -59,6 +60,42 @@ func notes() Source {
 		return docs, err
 	}
 	return src
+}
+
+// shares searches waiting shares only: a filed share is found as what it became, a dismissed one is gone. The title
+// is the suggested title, else the file name (a photo usually has no other text), else "Shared item". Always untrusted.
+func shares() Source {
+	return Source{Group: "shares", Tables: []string{"shares"}, Load: func(s *store.Store, _ *feed.Feed) ([]Doc, error) {
+		rs, err := rowsOf(s, "shares")
+		if err != nil {
+			return nil, err
+		}
+		out := []Doc{}
+		for _, r := range rs {
+			if str(r.m, "status") != "waiting" {
+				continue
+			}
+			sug, _ := r.m["suggestion"].(map[string]any)
+			fields, _ := sug["fields"].(map[string]any)
+			title := strings.TrimSpace(str(fields, "title"))
+			if title == "" {
+				title = str(r.m, "fileName")
+			}
+			if title == "" {
+				title = "Shared item"
+			}
+			d := Doc{ID: r.id, Group: "shares", Table: "shares", Title: title, Subtitle: str(r.m, "fileName"),
+				Open: "/share/" + r.id, UpdatedAt: r.at, Owner: str(r.m, "owner"), Shared: flag(r.m, "shared"),
+				Untrusted: true, Fields: map[string]string{}}
+			for _, f := range []string{"text", "subject", "url", "fileName"} {
+				if v := str(r.m, f); v != "" {
+					d.Fields[f] = v
+				}
+			}
+			out = append(out, d)
+		}
+		return out, nil
+	}}
 }
 
 // routines searches the routine's name, its step names and says how many steps and minutes it has.

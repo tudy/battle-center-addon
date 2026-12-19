@@ -59,13 +59,18 @@
   function scheduleText(schedules) {
     const s = (schedules || [])[0];
     if (!s) return 'No schedule';
-    const days = (s.days || []).map(dayName).join(' ') || 'no days';
-    return s.time + ' · ' + days + (s.alarm ? ' · alarm' : '');
+    const d = (s.days || []).slice().sort().join('');
+    const days = d === '12345' ? 'Weekdays' : d === '1234567' ? 'Every day' : d === '67' ? 'Weekends' : d.length === 1 ? ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'][d - 1] : (s.days || []).map(dayName).join(' ') || 'no days';
+    return days + ' ' + s.time + (s.alarm ? ' · alarm' : '');
   }
 
   function lastText(run) {
     if (!run) return 'Never run';
     const when = new Date(run.finishedAt || run.startedAt);
+    const ago = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(when).setHours(0, 0, 0, 0)) / 864e5);
+    if (ago === 0) return 'Last run today';
+    if (ago === 1) return 'Last run yesterday';
+    if (ago > 1 && ago < 7) return 'Last run ' + ago + ' days ago';
     return 'Last run ' + when.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   }
 
@@ -75,20 +80,68 @@
     const list = $('routines');
     list.replaceChildren();
     for (const e of rows) {
-      const li = el('li', 'rn-panel row');
-      const top = el('div', 'row-top');
-      top.append(el('h2', 'rn-title', e.routine.name), el('span', 'mins', minutes(totalSeconds(e.steps))));
-      const actions = el('div', 'row-actions');
-      actions.append(
-        button('Start', () => window.RoutinePlayer.start(e), 'primary'), // RW3: the player (player.js)
-        button('Edit', () => openEditor(e)),
-        button('Duplicate', () => duplicate(e)),
-        button('Delete', () => remove(e)),
-      );
-      li.append(top, el('p', 'meta', scheduleText(e.schedules) + ' · ' + lastText(e.lastRun)), actions);
+      const name = e.routine.name;
+      const li = el('li', 'row');
+      const play = el('button', 'play');
+      play.type = 'button';
+      play.setAttribute('aria-label', 'Start'); // the row's heading says which routine
+      play.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>';
+      play.addEventListener('click', () => window.RoutinePlayer.start(e)); // RW3: the player (player.js)
+      const main = el('div', 'row-main');
+      const segs = el('span', 'segs');
+      segs.setAttribute('aria-hidden', 'true');
+      for (const s of e.steps) { // one bar per step, as long as the step; optional steps are dimmer
+        const g = el('span', s.optional ? 'seg opt' : 'seg');
+        g.style.width = Math.min(120, Math.max(8, Math.round((s.seconds || 0) / 30))) + 'px';
+        segs.append(g);
+      }
+      const leave = e.routine.leaveBy ? ' · leave by ' + e.routine.leaveBy : '';
+      main.append(el('h2', 'name', name), el('p', 'meta', scheduleText(e.schedules) + leave + ' · ' + lastText(e.lastRun)), segs);
+      const edit = el('button', 'edit', 'Edit');
+      edit.type = 'button';
+      edit.addEventListener('click', () => openEditor(e));
+      const more = el('button', 'more', '⋯');
+      more.type = 'button';
+      more.setAttribute('aria-label', 'More for ' + name);
+      more.setAttribute('aria-haspopup', 'menu');
+      more.setAttribute('aria-expanded', 'false');
+      more.addEventListener('click', ev => { ev.stopPropagation(); openMenu(li, more, e); });
+      li.append(play, main, el('span', 'mins', minutes(totalSeconds(e.steps))), edit, more);
       list.append(li);
     }
   }
+
+  // The ⋯ menu of a row (board 4): Schedule…, Duplicate, Delete…. One menu at a time; Esc, a click outside or an item closes it.
+  function closeMenu() {
+    const m = document.querySelector('.menu');
+    if (!m) return;
+    const owner = m.parentElement.querySelector('.more');
+    m.remove();
+    if (owner) owner.setAttribute('aria-expanded', 'false');
+  }
+
+  function openMenu(li, more, e) {
+    const was = more.getAttribute('aria-expanded') === 'true';
+    closeMenu();
+    if (was) return;
+    more.setAttribute('aria-expanded', 'true');
+    const m = el('div', 'menu');
+    m.setAttribute('role', 'menu');
+    const item = (label, fn, cls) => {
+      const b = el('button', 'item' + (cls ? ' ' + cls : ''), label);
+      b.type = 'button';
+      b.setAttribute('role', 'menuitem');
+      b.addEventListener('click', () => { closeMenu(); fn(); });
+      m.append(b);
+    };
+    item('Schedule…', () => { openEditor(e); $('sch-time').focus(); });
+    item('Duplicate', () => duplicate(e));
+    m.append(el('div', 'sep'));
+    item('Delete…', () => remove(e), 'danger');
+    li.append(m);
+    m.querySelector('.item').focus();
+  }
+  document.addEventListener('click', closeMenu);
 
   // Never throws: a catalog that fails only disables the lights picker (its own error state).
   async function loadCatalog() {
@@ -389,6 +442,7 @@
     load();
   });
   window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && document.querySelector('.menu')) { closeMenu(); return; }
     if (e.key === 'Escape' && !$('editor').hidden) { $('cancel').click(); }
   });
 

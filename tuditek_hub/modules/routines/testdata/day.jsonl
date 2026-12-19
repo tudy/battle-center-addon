@@ -1,0 +1,14 @@
+{"type":"snapshot","t":1000000000,"local":"06:00","states":[{"entity_id":"person.tudy","state":"home","attributes":{}},{"entity_id":"sun.sun","state":"above_horizon","attributes":{}},{"entity_id":"binary_sensor.washer","state":"on","attributes":{}},{"entity_id":"calendar.holidays","state":"off","attributes":{}}]}
+{"type":"state","t":1000100000,"local":"08:00","entityId":"person.tudy","state":"not_home","attributes":{}}
+{"type":"state","t":1000200000,"local":"09:00","entityId":"person.tudy","state":"not_home","attributes":{"gps":1}}
+{"type":"state","t":1000300000,"local":"10:00","entityId":"binary_sensor.washer","state":"off","attributes":{}}
+{"type":"state","t":1000400000,"local":"11:00","entityId":"calendar.holidays","state":"on","attributes":{}}
+{"type":"state","t":1000500000,"local":"12:00","entityId":"binary_sensor.washer","state":"on","attributes":{}}
+{"type":"state","t":1000600000,"local":"13:00","entityId":"binary_sensor.washer","state":"off","attributes":{}}
+{"type":"state","t":1000700000,"local":"14:00","entityId":"calendar.holidays","state":"off","attributes":{}}
+{"type":"state","t":1000800000,"local":"16:30","entityId":"sun.sun","state":"below_horizon","attributes":{}}
+{"type":"state","t":1000900000,"local":"17:00","entityId":"person.tudy","state":"home","attributes":{}}
+{"type":"state","t":1000901000,"local":"17:01","entityId":"person.tudy","state":"not_home","attributes":{}}
+{"type":"state","t":1000902000,"local":"17:01","entityId":"person.tudy","state":"home","attributes":{}}
+{"type":"state","t":1001000000,"local":"18:00","entityId":"person.tudy","state":"unavailable","attributes":{}}
+{"type":"state","t":1001100000,"local":"19:00","entityId":"person.tudy","state":"home","attributes":{}}

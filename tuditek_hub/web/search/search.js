@@ -4,21 +4,21 @@
 (function () {
   if (document.getElementById('tt-search')) return;
   const KEY = 'hubKey';
-  const LABEL = { tasks: 'Tasks', routines: 'Routines', boards: 'Boards', notes: 'Notes', inbox: 'Messages', log: 'Log' };
+  const LABEL = { tasks: 'Tasks', routines: 'Routines', boards: 'Boards', notes: 'Notes', shares: 'Shared', inbox: 'Messages', log: 'Log' };
   const HINT = 'Search tasks, routines, boards, notes, messages and the Log.';
   const CSS = `
-#tt-search{padding:12px 18px;border-bottom:1px solid var(--rn-edge);background:var(--rn-void)}
+#tt-search{padding:20px 40px 0;background:var(--rn-void)}
 #tt-search .ts-bar{display:flex;align-items:center;gap:14px}
-#tt-search .mark{font:700 20px/1 var(--rn-font-display,system-ui,sans-serif);letter-spacing:.5px;color:var(--rn-text);white-space:nowrap}
-#tt-search .mark b{color:var(--rn-accent)}
-#tt-search .sbox{flex:1;display:flex;align-items:center;gap:10px;max-width:560px;min-height:56px;padding:0 14px;
-  background:var(--rn-raised);border:1px solid var(--rn-edge);border-radius:8px}
+#tt-search .sbox{flex:1;display:flex;align-items:center;gap:10px;max-width:520px;min-height:40px;padding:0 14px;
+  color:var(--rn-text-muted);background:var(--rn-raised);border:1px solid var(--rn-edge);border-radius:20px}
 #tt-search .sbox:focus-within{border-color:var(--rn-accent)}
-#tt-search input{flex:1;min-width:0;min-height:54px;background:none;border:0;color:var(--rn-text);
-  font:400 18px/1.3 var(--rn-font-body,system-ui,sans-serif);outline:none}
+#tt-search input{flex:1;min-width:0;min-height:38px;background:none;border:0;color:var(--rn-text);
+  font:400 14px/1.3 var(--rn-font-body,system-ui,sans-serif);outline:none}
+#tt-search input::placeholder{color:var(--rn-text-muted);opacity:1}
 #tt-search kbd{font:600 14px/1 var(--rn-font-mono,monospace);color:var(--rn-text-muted);
   border:1px solid var(--rn-edge);border-radius:6px;padding:6px 8px}
 #tt-search .res{padding:10px 0 4px;display:flex;flex-direction:column;gap:14px;max-width:720px}
+#tt-search:not(:focus-within) .msg.hint{display:none} /* board 4 draws the bare pill; the hint shows once the cursor is in it */
 #tt-search .msg{margin:0;padding:8px 4px;font-size:18px;color:var(--rn-text-muted)}
 #tt-search .grp h3{display:flex;justify-content:space-between;margin:0;padding-bottom:4px;font:600 16px/1.3 var(--rn-font-body,system-ui,sans-serif);
   color:var(--rn-text-muted);border-bottom:1px solid var(--rn-edge)}
@@ -29,7 +29,7 @@
 #tt-search .hit b{font-weight:600;display:block;overflow-wrap:anywhere}
 #tt-search .hit mark{background:none;color:var(--rn-accent);font-weight:700}
 #tt-search .hit small{display:block;font-size:15px;color:var(--rn-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media (max-width:719px){#tt-search .mark,#tt-search kbd{display:none}#tt-search .sbox{min-width:0}}`;
+@media (max-width:719px){#tt-search{padding:12px 16px 0}#tt-search kbd{display:none}#tt-search .sbox{min-width:0;min-height:56px;border-radius:28px}#tt-search input{min-height:54px;font-size:18px}}`;
 
   const norm = s => String(s == null ? '' : s).normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
   // The same tokens the hub makes: first 200 characters, normalized, split on what is not a letter or digit, at most 8.
@@ -51,21 +51,21 @@
   header.id = 'tt-search';
   header.setAttribute('role', 'search');
   const bar = el('div', 'ts-bar');
-  const brand = el('span', 'mark', 'TUDI');
-  brand.append(el('b', null, 'TEK'));
   const box = el('label', 'sbox');
-  const glyph = el('span', null, '⌕');
+  const glyph = el('span');
+  glyph.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>';
   glyph.setAttribute('aria-hidden', 'true');
   const input = el('input');
   input.type = 'search';
   input.id = 'tt-search-input';
   input.setAttribute('aria-label', 'Search everything');
+  input.placeholder = 'Search tasks, routines, boards and the log';
   input.autocomplete = 'off';
   input.setAttribute('enterkeyhint', 'search');
   const kbd = el('kbd', null, 'Ctrl K');
   kbd.setAttribute('aria-hidden', 'true');
   box.append(glyph, input, kbd);
-  bar.append(brand, box);
+  bar.append(box);
   const res = el('div', 'res');
   res.setAttribute('aria-live', 'polite');
   header.append(bar, res);
@@ -106,7 +106,7 @@
     flat = [];
     active = -1;
     const toks = tokens(input.value);
-    if (state === 'hint') return res.append(el('p', 'msg', HINT));
+    if (state === 'hint') return res.append(el('p', 'msg hint', HINT));
     if (state === 'loading') return res.append(el('p', 'msg', 'Searching…'));
     if (state === 'error') return res.append(el('p', 'msg', 'Search is not reachable. Check the hub is running, then type again.'));
     if (state === 'none') return res.append(el('p', 'msg', 'Nothing for “' + input.value.trim().slice(0, 200) + '”'));

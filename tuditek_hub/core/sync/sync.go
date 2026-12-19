@@ -112,7 +112,7 @@ func Routes(mux *http.ServeMux, s *store.Store, token, haURL string, devices *au
 		}
 		changes, err := runChecks(s, body.Changes)
 		if err != nil {
-			http.Error(w, err.Error(), 422)
+			http.Error(w, err.Error(), statusOf(err))
 			return
 		}
 		seq, err := s.Add(changes)

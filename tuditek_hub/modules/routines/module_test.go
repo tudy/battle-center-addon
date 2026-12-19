@@ -20,7 +20,7 @@ func setup(t *testing.T) (*store.Store, *http.ServeMux) {
 	}
 	t.Cleanup(func() { s.Close() })
 	mux := http.NewServeMux()
-	Routes(mux, s)
+	Routes(mux, s, nil)
 	return s, mux
 }
 

@@ -2,6 +2,9 @@ package watch
 
 import (
 	"encoding/json"
+	"fmt"
+	"os"
+	"reflect"
 	"testing"
 	"time"
 
@@ -118,10 +121,71 @@ func TestFillReadsWeatherAndHomeLine(t *testing.T) {
 	if err := fill(&snap, s, house, today.UnixMilli()); err != nil {
 		t.Fatal(err)
 	}
-	if snap.Weather == nil || snap.Weather.Temp != -3.5 || snap.Weather.Summary != "cloudy" {
-		t.Fatalf("weather = %+v; want -3.5 cloudy", snap.Weather)
+	if snap.Weather == nil || snap.Weather.Temp != -3.5 || snap.Weather.Summary != "Cloudy" {
+		t.Fatalf("weather = %+v; want -3.5 Cloudy", snap.Weather)
 	}
 	if snap.Home.Summary != "2 lights on, Away" {
 		t.Fatalf("home = %q; want \"2 lights on, Away\"", snap.Home.Summary)
+	}
+}
+
+// TestBoardDataCases runs the "boardData" and "nowDone" cases of contract/watch/cases.json through fill: each case's
+// expected keys must equal the snapshot's, as JSON.
+func TestBoardDataCases(t *testing.T) {
+	raw, err := os.ReadFile("../../contract/watch/cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c struct {
+		BoardData []struct {
+			Name     string                     `json:"name"`
+			NowMs    int64                      `json:"nowMs"`
+			Entities []mirror.Entity            `json:"entities"`
+			Expect   map[string]json.RawMessage `json:"expect"`
+		} `json:"boardData"`
+		NowDone []struct {
+			Name       string  `json:"name"`
+			NowMs      int64   `json:"nowMs"`
+			DoneAt     []int64 `json:"doneAt"`
+			ExpectDone int     `json:"expectDone"`
+		} `json:"nowDone"`
+	}
+	if err := json.Unmarshal(raw, &c); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range c.BoardData {
+		t.Run(tc.Name, func(t *testing.T) {
+			var snap snapshot
+			if err := fill(&snap, fieldStore(t), fakeHouse{ents: tc.Entities}, tc.NowMs); err != nil {
+				t.Fatal(err)
+			}
+			got := map[string]any{"weather": snap.Weather, "sleep": snap.Sleep, "lights": snap.Home.Lights, "calendar": snap.Calendar, "alarm": snap.Alarm}
+			for k, want := range tc.Expect {
+				b, _ := json.Marshal(got[k])
+				var g, w any
+				json.Unmarshal(b, &g)
+				json.Unmarshal(want, &w)
+				if !reflect.DeepEqual(g, w) {
+					t.Fatalf("%s = %s; want %s", k, b, want)
+				}
+			}
+		})
+	}
+	for _, tc := range c.NowDone {
+		t.Run(tc.Name, func(t *testing.T) {
+			s := open(t)
+			for i, at := range tc.DoneAt {
+				if _, err := s.Add([]store.Change{{Table: "feed_done", ID: fmt.Sprint("i", i), UpdatedAt: at, DeviceID: "hub", Data: []byte(`{"version":1}`)}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var snap snapshot
+			if err := fill(&snap, s, nil, tc.NowMs); err != nil {
+				t.Fatal(err)
+			}
+			if snap.Now.Done != tc.ExpectDone {
+				t.Fatalf("done = %d; want %d", snap.Now.Done, tc.ExpectDone)
+			}
+		})
 	}
 }

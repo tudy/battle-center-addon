@@ -7,34 +7,22 @@
     { href: '/', label: 'Now' },
     { href: '/routines/', label: 'Routines' },
     { href: '/inbox/', label: 'Inbox' },
+    { href: '/boards/', label: 'Boards' },
     { href: '/home/', label: 'House' },
   ];
-  const CSS = `
-.tt-nav{position:fixed;z-index:20;display:flex;justify-content:space-around;gap:4px;left:0;right:0;bottom:0;
-  padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--rn-raised);
-  border-top:1px solid var(--rn-edge)}
-.tt-nav a{flex:1;display:flex;align-items:center;justify-content:center;min-height:56px;min-width:56px;padding:0 4px;
-  border-radius:8px;color:var(--rn-text-muted);font:600 16px/1.2 var(--rn-font-body,system-ui,sans-serif);
-  text-decoration:none;white-space:nowrap}
-.tt-nav a[aria-current=page]{color:var(--rn-accent);background:var(--rn-select)}
-.tt-nav a:focus-visible{outline:2px solid var(--rn-accent);outline-offset:2px}
-body.tt-has-nav{padding-bottom:88px}
-/* on a phone the undo bars of the House and Routines pages float above the bottom bar instead of under it */
-@media (max-width:719px){body.tt-has-nav #toast,body.tt-has-nav .undo{bottom:96px}}
-@media (min-width:720px){
-  .tt-nav{top:0;right:auto;bottom:0;width:112px;flex-direction:column;justify-content:flex-start;padding:12px 8px;
-    border-top:0;border-right:1px solid var(--rn-edge)}
-  .tt-nav a{flex:none;width:100%;min-height:56px}
-  body.tt-has-nav{padding-bottom:0;padding-left:112px}
-}`;
-  const style = document.createElement('style');
-  style.textContent = CSS;
-  document.head.append(style);
+  const css = document.createElement('link'); // UX5: the shell look lives in /shell.css
+  css.rel = 'stylesheet';
+  css.href = '/shell.css';
+  document.head.append(css);
 
   const here = location.pathname.replace(/index\.html$/, '');
   const nav = document.createElement('nav');
   nav.className = 'tt-nav';
   nav.setAttribute('aria-label', 'Hub pages');
+  const logo = document.createElement('div'); // the helmet and wordmark of board 4, drawn from the Ronin helmet roles
+  logo.className = 'tt-logo';
+  logo.innerHTML = '<svg width="20" height="19" viewBox="-40 -40 80 76" aria-hidden="true"><path d="M-34 10 L-34 -14 L0 -36 L34 -14 L34 10 L18 30 L-18 30Z" fill="var(--rn-helmet-fill)" stroke="var(--rn-helmet-stroke)" stroke-width="5" stroke-linejoin="round"/><path d="M-24 -2 L0 8 L24 -2 L20 8 L0 16 L-20 8Z" fill="var(--rn-helmet-visor)"/></svg><span>TUDITEK <b>HUB</b></span>';
+  nav.append(logo);
   for (const p of PAGES) {
     const a = document.createElement('a');
     a.href = p.href;

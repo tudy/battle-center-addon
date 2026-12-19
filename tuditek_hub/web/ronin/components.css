@@ -57,4 +57,34 @@
 .rn-rail[aria-current=page]{background:var(--rn-select);color:var(--rn-accent);box-shadow:inset 3px 0 0 var(--rn-accent)}
 
 
+/* glow roles: a lit edge for the one thing that is live (accent), needs you (ember) or failed (danger); everything else rests */
+.rn-glow-accent,.rn-glow-ember,.rn-glow-danger,.rn-glow-rest{border:1px solid;border-radius:var(--rn-radius-panel)}
+.rn-glow-accent{border-color:var(--rn-glow-accent-edge);box-shadow:var(--rn-glow-accent-shadow);background:var(--rn-glow-accent-face)}
+.rn-glow-ember{border-color:var(--rn-glow-ember-edge);box-shadow:var(--rn-glow-ember-shadow);background:var(--rn-glow-ember-face)}
+.rn-glow-danger{border-color:var(--rn-glow-danger-edge);box-shadow:var(--rn-glow-danger-shadow);background:var(--rn-glow-danger-face)}
+.rn-glow-rest{border-color:var(--rn-glow-rest-edge);box-shadow:none;background:var(--rn-glow-rest-face)}
+
+/* helmet mark: <svg class="rn-helmet" viewBox="-40 -40 80 76"> with two paths .rn-helmet-shield and .rn-helmet-visor (assets/logo/helmet.svg) */
+.rn-helmet-shield{fill:var(--rn-helmet-fill);stroke:var(--rn-helmet-stroke);stroke-width:4;stroke-linejoin:round}
+.rn-helmet-visor{fill:var(--rn-helmet-visor)}
+.rn-helmet.lit{filter:var(--rn-mark-glow)}
+.rn-helmet .rn-sweep{fill:#fff;opacity:.9}
+
+/* motion roles; each stops under reduced motion */
+@keyframes rn-rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes rn-pop{from{opacity:0;transform:scale(.82)}to{opacity:1;transform:none}}
+@keyframes rn-sheet{from{transform:translateY(100%)}to{transform:none}}
+@keyframes rn-flare{0%{opacity:0;transform:scale(.4)}35%{opacity:1;transform:scale(1.25)}100%{opacity:.35;transform:scale(1)}}
+@keyframes rn-spring{from{transform:translateY(var(--rn-spring-from,24px))}to{transform:none}}
+@keyframes rn-breathe{0%,100%{opacity:.25}50%{opacity:1}}
+@keyframes rn-scan{from{transform:translateX(-70px)}to{transform:translateX(70px)}}
+.rn-rise{animation:rn-rise var(--rn-motion-rise-ms) var(--rn-motion-rise-ease) both}
+.rn-pop{animation:rn-pop var(--rn-motion-pop-ms) var(--rn-motion-pop-ease) both}
+.rn-sheet{animation:rn-sheet var(--rn-motion-sheet-ms) var(--rn-motion-sheet-ease) both}
+.rn-flare{animation:rn-flare var(--rn-motion-flare-ms) var(--rn-motion-flare-ease) both}
+.rn-spring{animation:rn-spring var(--rn-motion-spring-ms) var(--rn-motion-spring-ease) both}
+.rn-breathe{animation:rn-breathe var(--rn-motion-breathe-ms) var(--rn-motion-breathe-ease) infinite}
+.rn-visor-scan{animation:rn-scan var(--rn-motion-scan-ms) var(--rn-motion-scan-ease) infinite alternate}
+@media(prefers-reduced-motion:reduce){.rn-rise,.rn-pop,.rn-sheet,.rn-flare,.rn-spring,.rn-breathe,.rn-visor-scan{animation:none}.rn-visor-scan{opacity:0}}
+
 @media(prefers-reduced-motion:reduce){.rn *{animation:none!important;transition:none!important}}

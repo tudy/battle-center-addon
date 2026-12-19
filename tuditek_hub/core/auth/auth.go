@@ -47,7 +47,7 @@ type record struct {
 }
 
 // readOnlyRoutes are the only requests a read-only key may make.
-var readOnlyRoutes = map[string]bool{"/v1/routines": true, "/v1/routines/current": true}
+var readOnlyRoutes = map[string]bool{"/v1/routines": true, "/v1/routines/current": true, "/v1/routines/sources": true}
 
 // ReadOnlyAllows reports whether a read-only key may make request r.
 func ReadOnlyAllows(r *http.Request) bool { return r.Method == "GET" && readOnlyRoutes[r.URL.Path] }

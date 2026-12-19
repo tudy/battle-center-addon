@@ -45,6 +45,7 @@ type Card struct {
 	Actions   []Action `json:"actions"`
 	UpdatedAt int64    `json:"updatedAt"`
 	Untrusted bool     `json:"untrusted"` // text written from outside the hub; the apps show it as such
+	Alert     []string `json:"alert,omitempty"` // "phone", "tablet", "watch": only those devices sound or buzz; none listed = as before
 }
 
 // Check fills empty lists with [] (apps expect arrays, not null) and refuses a card the apps cannot show.
