@@ -127,7 +127,7 @@ func Routes(mux *http.ServeMux, s *store.Store, token, haURL string, devices *au
 				out = append(out, c)
 			}
 		}
-		reply(w, map[string]any{"seq": seq, "changes": VisibleChanges(viewer(r.Header.Get("Authorization")), out)}, err)
+		reply(w, map[string]any{"seq": seq, "hub": s.ID(), "changes": VisibleChanges(viewer(r.Header.Get("Authorization")), out)}, err)
 	})
 	mux.HandleFunc("GET /v1/tasks", func(w http.ResponseWriter, r *http.Request) {
 		ts, err := s.Tasks()

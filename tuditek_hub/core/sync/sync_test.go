@@ -124,3 +124,14 @@ func TestGetLeavesOutMeta(t *testing.T) {
 		t.Fatal(g)
 	}
 }
+
+func TestGetNamesTheHub(t *testing.T) {
+	s := newStore(t)
+	h := httptest.NewServer(Routes(http.NewServeMux(), s, "secret", "", nil, nil))
+	t.Cleanup(h.Close)
+	var g struct{ Hub string }
+	json.NewDecoder(do(t, "GET", h.URL+"/v1/changes?since=0", "Bearer secret", "").Body).Decode(&g)
+	if g.Hub == "" || g.Hub != s.ID() {
+		t.Fatal(g.Hub, s.ID())
+	}
+}

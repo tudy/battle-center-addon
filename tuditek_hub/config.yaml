@@ -1,5 +1,5 @@
 name: TudiTek Hub
-version: "0.1.9"
+version: "0.2.0"
 slug: tuditek_hub
 description: "The TudiTek hub: one copy of the data, the sync for the apps and the Home Assistant actions."
 arch:
@@ -12,6 +12,7 @@ map:
 environment:
   BACKUP_PATH: /share/tuditek/backup
 startup: services
+watchdog: "tcp://[HOST]:[PORT:8097]"
 ports:
   8097/tcp: 8097
   8096/tcp: 8096
