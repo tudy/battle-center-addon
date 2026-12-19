@@ -106,3 +106,26 @@ func TestIdleMemoryUnder20MB(t *testing.T) {
 		t.Fatalf("heap %d MB", m.HeapAlloc>>20)
 	}
 }
+
+// UXA2d: the id tells a device the change log it holds a seq of is gone (the shadow hub lives in memory).
+func TestIDKeptOnDiskNewInMemory(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sync.db")
+	a, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := a.ID()
+	a.Close()
+	b, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	m1, _ := OpenStore(":memory:")
+	defer m1.Close()
+	m2, _ := OpenStore(":memory:")
+	defer m2.Close()
+	if id == "" || b.ID() != id || m1.ID() == m2.ID() || m1.ID() == "" {
+		t.Fatal(id, b.ID(), m1.ID(), m2.ID())
+	}
+}

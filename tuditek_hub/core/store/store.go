@@ -1,7 +1,9 @@
 package store
 
 import (
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 
 	_ "modernc.org/sqlite"
@@ -17,7 +19,10 @@ type Change struct {
 }
 
 // Store keeps every change with an increasing seq; it holds no sync logic beyond the tasks view.
-type Store struct{ db *sql.DB }
+type Store struct {
+	db *sql.DB
+	id string
+}
 
 func OpenStore(path string) (*Store, error) {
 	db, err := sql.Open("sqlite", path)
@@ -31,13 +36,29 @@ CREATE TABLE IF NOT EXISTS changes (
   tbl TEXT NOT NULL, id TEXT NOT NULL, updated_at INTEGER NOT NULL,
   device_id TEXT NOT NULL, deleted INTEGER NOT NULL, data TEXT NOT NULL,
   UNIQUE (tbl, id, updated_at, device_id)
-)`)
+);
+CREATE TABLE IF NOT EXISTS hub (id TEXT NOT NULL)`)
 	if err != nil {
 		db.Close()
 		return nil, err
 	}
-	return &Store{db}, nil
+	// UXA2d: a new change log gets a new id, so a device holding a seq of an old one pulls from 0 again.
+	var id string
+	if err = db.QueryRow(`SELECT id FROM hub LIMIT 1`).Scan(&id); err == sql.ErrNoRows {
+		b := make([]byte, 8)
+		rand.Read(b)
+		id = hex.EncodeToString(b)
+		_, err = db.Exec(`INSERT INTO hub (id) VALUES (?)`, id)
+	}
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	return &Store{db: db, id: id}, nil
 }
+
+// ID names this change log: kept with the data on disk, new for each in-memory store (the shadow hub after a restart).
+func (s *Store) ID() string { return s.id }
 
 func (s *Store) Close() error { return s.db.Close() }
 
