@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -110,7 +111,7 @@ func newHub(parent context.Context, c cfg) (*hub, error) {
 		h.rec = replay.New(filepath.Join(filepath.Dir(c.DB), "replay"), m.TimeZone, home.Recorded)
 		m.Subscribe(h.rec.Line)
 	}
-	h.handler, h.fd = wire(h.bg, c, s, reg, reg, devices, dir, m, key, nil)
+	h.handler, h.fd = wire(h.bg, onPort(c, env("HUB_PORT", "8097")), s, reg, reg, devices, dir, m, key, nil)
 	if c.ShadowPort != "" {
 		// The shadow keeps its copy in memory, so no plain copy of the data is written to disk.
 		ss, err := store.OpenStore(":memory:")
@@ -131,7 +132,7 @@ func newHub(parent context.Context, c cfg) (*hub, error) {
 			}
 			return time.Local
 		}
-		sh, sfd := wire(h.bg, c, ss, sreg, sreg.Shadow(), devices, dir, m, key, func(mux *http.ServeMux) { diff.Routes(mux, dl, zone) })
+		sh, sfd := wire(h.bg, onPort(c, c.ShadowPort), ss, sreg, sreg.Shadow(), devices, dir, m, key, func(mux *http.ServeMux) { diff.Routes(mux, dl, zone) })
 		h.shadow = shadow.New(s, ss)
 		h.shadowHandler = sh
 		if m != nil {
@@ -163,6 +164,18 @@ func liveAlerts(ents []mirror.Entity, local string) []string {
 
 // wire mounts every module on one mux. reg gets the modules' kinds; act is what serves actions (the shadow's
 // Shadow registry on the shadow hub, so its actions are only logged). extra, if set, mounts more routes behind the same guard.
+// onPort gives each pair host without a port this hub's port, so one pair_hosts option serves the live hub and the shadow.
+func onPort(c cfg, port string) cfg {
+	hosts := strings.Fields(c.PairHosts)
+	for i, h := range hosts {
+		if u, err := url.Parse(h); err == nil && u.Host != "" && u.Port() == "" {
+			hosts[i] = strings.TrimSuffix(h, "/") + ":" + port
+		}
+	}
+	c.PairHosts = strings.Join(hosts, " ")
+	return c
+}
+
 func wire(bg *background, c cfg, s *store.Store, reg, act *actions.Registry, devices *auth.Devices, dir *people.Directory, m *mirror.Mirror, key []byte, extra func(*http.ServeMux)) (http.Handler, *feed.Feed) {
 	mux := http.NewServeMux()
 	door := actions.Routes(mux, s, act)

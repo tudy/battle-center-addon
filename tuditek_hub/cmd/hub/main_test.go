@@ -146,3 +146,10 @@ func TestNewKeyNeverOverwrites(t *testing.T) {
 		t.Fatal("newKey overwrote the key")
 	}
 }
+
+func TestOnPortAddsThisHubsPort(t *testing.T) {
+	got := onPort(cfg{PairHosts: "http://home.lan https://hub.example.ts.net/ http://other:9000"}, "8096").PairHosts
+	if want := "http://home.lan:8096 https://hub.example.ts.net:8096 http://other:9000"; got != want {
+		t.Fatalf("onPort = %q, want %q", got, want)
+	}
+}
