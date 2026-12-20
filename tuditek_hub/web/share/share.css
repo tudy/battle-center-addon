@@ -10,7 +10,7 @@ main{max-width:720px;margin:0 auto;padding:16px 16px 32px;display:grid;gap:20px}
 #share-view{display:grid;gap:14px}
 .card{padding:16px 20px;display:grid;gap:10px}
 .key{display:grid;gap:12px}
-.key input{min-height:56px;font-size:18px;padding:0 14px;box-sizing:border-box;width:100%;background:var(--rn-raised);color:var(--rn-text);border:1px solid var(--rn-edge);border-radius:8px}
+.key input{min-height:56px;font-size:18px;padding:0 14px;box-sizing:border-box;width:100%;background:var(--rn-raised);color:var(--rn-text);border:1px solid var(--rn-edge);border-radius:var(--rn-radius-control)}
 .notice{margin:0;font-size:18px;color:var(--rn-attention-text)}
 .meta{margin:0;color:var(--rn-text-muted);font-size:18px}
 .label{margin:0;font-size:14px;font-weight:600;color:var(--rn-text-muted)}
@@ -19,4 +19,4 @@ main{max-width:720px;margin:0 auto;padding:16px 16px 32px;display:grid;gap:20px}
 .fields{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 14px}
 .fields dt{color:var(--rn-text-muted)}
 .fields dd{margin:0;overflow-wrap:anywhere}
-#photo img{max-width:100%;height:auto;border-radius:8px;display:block}
+#photo img{max-width:100%;height:auto;border-radius:var(--rn-radius-control);display:block}

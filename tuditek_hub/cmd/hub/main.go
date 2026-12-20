@@ -190,8 +190,12 @@ func wire(bg *background, c cfg, s *store.Store, reg, act *actions.Registry, dev
 	triggers.Routes(mux, s, door, fd)
 	house := houseSource(m)
 	home.Routes(mux, house)
-	home.Register(reg)    // the open action on house alert cards
-	home.Watch(house, fd) // house alerts into the feed (HM2)
+	var haCall home.Caller // BCX12h: nil without a Home Assistant token
+	if c.HAToken != "" {
+		haCall = ha.New(c.HAAPI, c.HAToken)
+	}
+	home.Register(reg, haCall) // the open action on house alert cards, and the device-sheet extras
+	home.Watch(house, fd)      // house alerts into the feed (HM2)
 	cardReg.Register(mode.Source(s))
 	cardReg.Register(routines.Cards(s))
 	feed.Routes(mux, fd)
@@ -220,8 +224,8 @@ func wire(bg *background, c cfg, s *store.Store, reg, act *actions.Registry, dev
 		extra(mux) // before sync.Routes guards the mux
 	}
 	auth.Routes(mux, devices, c.Token) // enrol and revoke devices; the setup token is the owner's
-	pair := auth.NewPairing(devices, strings.Fields(c.PairHosts))
-	pair.Routes(mux)                                                                                        // QR1: the owner makes one-time codes; the claim itself is answered before the guard
+	pair := auth.NewPairing(devices, dir, strings.Fields(c.PairHosts))
+	pair.Routes(mux)                                                                                        // QR1, BCX6h: codes say whose device they make; the claim itself is answered before the guard
 	h := webview.Wrap(pair.Wrap(tasks.Watch(sync.Routes(mux, s, c.Token, c.HAURL, devices, dir), s, door))) // the page is public; the data is not
 	return h, fd
 }

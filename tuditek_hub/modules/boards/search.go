@@ -68,6 +68,11 @@ func loadSearch(s *store.Store, _ *feed.Feed) ([]search.Doc, error) {
 		sort.SliceStable(list, func(i, j int) bool { return list[i].Order < list[j].Order })
 	}
 	out := []search.Doc{}
+	// One doc per board, so a board with no rows is still found by its name (bc-08).
+	for _, b := range bs {
+		out = append(out, search.Doc{ID: b.v.ID, Group: "boards", Table: "boards", Title: b.v.Name, UpdatedAt: b.at,
+			Owner: b.v.Owner, Shared: b.v.Shared, Open: "/boards/" + b.v.ID, Fields: map[string]string{}})
+	}
 	for _, r := range rs {
 		b, ok := boards[r.v.BoardID]
 		if !ok {

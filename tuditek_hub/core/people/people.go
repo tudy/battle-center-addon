@@ -1,4 +1,5 @@
-// Package people maps each device key to one person and decides which items that person may see.
+// Package people maps device keys to people (a person may have several: phone and watch) and decides which items
+// that person may see. A device with no person belongs to the house.
 // Items carry an owner and a shared flag; House mode (tablet, TV) shows shared items only until a PIN unlocks it.
 package people
 
@@ -10,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -23,12 +25,29 @@ var (
 	ErrNoOwner  = errors.New("an item needs an owner")
 )
 
-// Person is one signed-in member of the household. DeviceID is the device key this person signs in with.
+// Person is one signed-in member of the household. DeviceIDs are the devices (auth ids) this person signs in with.
 type Person struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	DeviceID string `json:"deviceId"`
-	Created  int64  `json:"created"`
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	DeviceIDs []string `json:"deviceIds,omitempty"`
+	Created   int64    `json:"created"`
+}
+
+// UnmarshalJSON also reads a people file written before BCX6h, when a person had one "deviceId".
+func (p *Person) UnmarshalJSON(b []byte) error {
+	type plain Person
+	var v struct {
+		plain
+		DeviceID string `json:"deviceId"`
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	*p = Person(v.plain)
+	if v.DeviceID != "" && !slices.Contains(p.DeviceIDs, v.DeviceID) {
+		p.DeviceIDs = append(p.DeviceIDs, v.DeviceID)
+	}
+	return nil
 }
 
 // Item is what visibility depends on: who owns it and whether the household shares it.
@@ -127,23 +146,24 @@ func (d *Directory) save() error {
 	return os.Rename(tmp, d.path)
 }
 
-// Enroll adds a person for a device key. A device key belongs to one person only.
+// Enroll adds a person, with a first device or none (deviceID ""). A device belongs to one person only.
 func (d *Directory) Enroll(name, deviceID string) (Person, error) {
 	if name = strings.TrimSpace(name); name == "" || len(name) > 80 {
 		return Person{}, ErrBadName
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	for _, p := range d.f.People {
-		if p.DeviceID == deviceID {
-			return Person{}, ErrDevice
-		}
+	if _, taken := d.byDevice(deviceID); taken {
+		return Person{}, ErrDevice
 	}
 	b := make([]byte, 9)
 	if _, err := rand.Read(b); err != nil {
 		return Person{}, err
 	}
-	p := Person{ID: hex.EncodeToString(b), Name: name, DeviceID: deviceID, Created: time.Now().Unix()}
+	p := Person{ID: hex.EncodeToString(b), Name: name, Created: time.Now().Unix()}
+	if deviceID != "" {
+		p.DeviceIDs = []string{deviceID}
+	}
 	d.f.People = append(d.f.People, p)
 	if err := d.save(); err != nil {
 		d.f.People = d.f.People[:len(d.f.People)-1]
@@ -152,26 +172,74 @@ func (d *Directory) Enroll(name, deviceID string) (Person, error) {
 	return p, nil
 }
 
-// ByDevice returns the person who signs in with this device key.
+// ByDevice returns the person who signs in with this device key; none means the device belongs to the house.
 func (d *Directory) ByDevice(deviceID string) (Person, bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	return d.byDevice(deviceID)
+}
+
+func (d *Directory) byDevice(deviceID string) (Person, bool) {
 	if deviceID == "" {
 		return Person{}, false
 	}
 	for _, p := range d.f.People {
-		if p.DeviceID == deviceID {
+		if slices.Contains(p.DeviceIDs, deviceID) {
 			return p, true
 		}
 	}
 	return Person{}, false
 }
 
+// ByID returns the person with this id.
+func (d *Directory) ByID(id string) (Person, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, p := range d.f.People {
+		if p.ID == id {
+			return p, true
+		}
+	}
+	return Person{}, false
+}
+
+// Link makes deviceID belong to the person with personID, taking it from anyone who had it, so a device never
+// belongs to two people. personID "" gives the device to the house: its person loses access at once.
+func (d *Directory) Link(personID, deviceID string) error {
+	if deviceID == "" {
+		return ErrNotFound
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if personID != "" && !slices.ContainsFunc(d.f.People, func(p Person) bool { return p.ID == personID }) {
+		return ErrNotFound
+	}
+	prev := make([]Person, len(d.f.People))
+	for i, p := range d.f.People {
+		prev[i] = p
+		prev[i].DeviceIDs = slices.Clone(p.DeviceIDs)
+		d.f.People[i].DeviceIDs = slices.DeleteFunc(d.f.People[i].DeviceIDs, func(id string) bool { return id == deviceID })
+		if p.ID == personID {
+			d.f.People[i].DeviceIDs = append(d.f.People[i].DeviceIDs, deviceID)
+		}
+	}
+	if err := d.save(); err != nil {
+		d.f.People = prev
+		return err
+	}
+	return nil
+}
+
 // List returns every person.
 func (d *Directory) List() []Person {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return append([]Person(nil), d.f.People...)
+	out := make([]Person, len(d.f.People))
+	for i, p := range d.f.People {
+		out[i] = p
+		out[i].DeviceIDs = slices.Clone(p.DeviceIDs) // callers must not reach into the directory
+	}
+	return out
 }
 
 // SetHousePIN stores a new House PIN.

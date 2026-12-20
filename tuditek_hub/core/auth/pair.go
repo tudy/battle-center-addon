@@ -3,14 +3,17 @@ package auth
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/tudy/tuditek-hub/core/people"
 )
 
 // Pairing (QR1, contract/pair): the owner shows a one-time code as a QR on the hub page, a device scans it and
 // trades the code for its own key, so nobody types the setup token on a device. Codes live only in memory, only as
-// a SHA-256, and are never logged.
+// a SHA-256, and are never logged. Each code says whose device it makes (BCX6h): a person's, or the house's.
 const (
 	PairTTL         = 5 * time.Minute // a code is gone this long after it was made
 	PairLive        = 3               // at most this many unclaimed codes; a new one retires the oldest
@@ -27,6 +30,7 @@ type pairCode struct {
 	made    time.Time
 	claimed bool
 	device  string // the name it paired, once claimed
+	person  string // whose device it makes; "" is the house
 }
 
 // Pairing hands out the codes. Make one with NewPairing.
@@ -35,14 +39,15 @@ type Pairing struct {
 	Hosts []string         // hub addresses for the QR, home first then the Tailscale name (PAIR_HOSTS)
 
 	d     *Devices
+	dir   *people.Directory // nil: every code is the house's (tests of the bare lifecycle)
 	mu    sync.Mutex
 	codes map[string]*pairCode // by hash(code)
 	tries []time.Time          // claim attempts in the last minute
 }
 
-// NewPairing makes codes that enrol into d.
-func NewPairing(d *Devices, hosts []string) *Pairing {
-	return &Pairing{Now: time.Now, Hosts: hosts, d: d, codes: map[string]*pairCode{}}
+// NewPairing makes codes that enrol into d and link the device to its person in dir.
+func NewPairing(d *Devices, dir *people.Directory, hosts []string) *Pairing {
+	return &Pairing{Now: time.Now, Hosts: hosts, d: d, dir: dir, codes: map[string]*pairCode{}}
 }
 
 // prune drops codes past their five minutes. Call with mu held.
@@ -54,8 +59,9 @@ func (p *Pairing) prune(now time.Time) {
 	}
 }
 
-// Make returns a new code, its id (for the page to ask how it went) and when it is gone.
-func (p *Pairing) Make() (id, code string, until time.Time, err error) {
+// Make returns a new code for person's device ("" is the house), its id (for the page to ask how it went) and when
+// it is gone.
+func (p *Pairing) Make(person string) (id, code string, until time.Time, err error) {
 	if id, err = random(9); err != nil {
 		return
 	}
@@ -78,12 +84,13 @@ func (p *Pairing) Make() (id, code string, until time.Time, err error) {
 	if live >= PairLive {
 		delete(p.codes, oldest)
 	}
-	p.codes[hash(code)] = &pairCode{id: id, made: now}
+	p.codes[hash(code)] = &pairCode{id: id, made: now, person: person}
 	return id, code, now.Add(PairTTL), nil
 }
 
-// Claim spends code and enrols name, returning the device's own key as Enroll does. A wrong, spent or expired code
-// is ErrBadCode, all alike. A bad or taken name leaves the code unspent, so the device can try again.
+// Claim spends code, enrols name and links the device to the code's person in the same step, returning the device's
+// own key as Enroll does. A wrong, spent or expired code is ErrBadCode, all alike. A bad or taken name, or a link
+// that fails, leaves the code unspent, so the device can try again.
 func (p *Pairing) Claim(code, name string) (id, key string, err error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -111,24 +118,38 @@ func (p *Pairing) Claim(code, name string) (id, key string, err error) {
 	if id, key, err = p.d.Enroll(name); err != nil {
 		return "", "", err
 	}
+	if c.person != "" {
+		if err := p.link(c.person, id); err != nil {
+			p.d.Revoke(id) // no half-paired device: the key is cut off and the name freed for the next try
+			return "", "", err
+		}
+	}
 	c.claimed, c.device = true, name
 	return id, key, nil
 }
 
-// Status says how the code with this id went: "waiting", "claimed" (with the device name) or "gone".
-func (p *Pairing) Status(id string) (state, device string) {
+func (p *Pairing) link(person, device string) error {
+	if p.dir == nil {
+		return people.ErrNotFound
+	}
+	return p.dir.Link(person, device)
+}
+
+// Status says how the code with this id went: "waiting", "claimed" (with the device name) or "gone", and whose
+// device it makes.
+func (p *Pairing) Status(id string) (state, device, person string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.prune(p.Now())
 	for _, c := range p.codes {
 		if c.id == id {
 			if c.claimed {
-				return "claimed", c.device
+				return "claimed", c.device, c.person
 			}
-			return "waiting", ""
+			return "waiting", "", c.person
 		}
 	}
-	return "gone", ""
+	return "gone", "", ""
 }
 
 // Payload is what the QR holds. The setup token is never in it.
@@ -138,33 +159,182 @@ type Payload struct {
 	Code string   `json:"code"`
 }
 
-// Routes adds the owner's calls. They sit behind sync's guard, which has already refused unknown callers, so a
-// caller that is not a device key is the owner (the setup token or a Home Assistant sign-in). Device keys get 403.
-func (p *Pairing) Routes(mux *http.ServeMux) {
-	owner := func(w http.ResponseWriter, r *http.Request) bool {
-		if p.d.Check(Bearer(r)) {
-			http.Error(w, "only the owner can pair a device", 403)
-			return false
-		}
-		return true
+// caller says who is pairing. Routes sit behind sync's guard, which has already refused unknown callers, so a caller
+// that is not a device key is the owner (the setup token or a Home Assistant sign-in). A device key linked to a person
+// pairs for that person only; any other device key (the house's, a read-only display) gets 403.
+func (p *Pairing) caller(w http.ResponseWriter, r *http.Request) (person string, owner, ok bool) {
+	key := Bearer(r)
+	id, isDevice := p.d.Who(key)
+	if !isDevice {
+		return "", true, true
 	}
+	if p.dir != nil && !p.d.ReadOnly(key) {
+		if who, linked := p.dir.ByDevice(id); linked {
+			return who.ID, false, true
+		}
+	}
+	http.Error(w, "only the owner or a person's own device can pair a device", 403)
+	return "", false, false
+}
+
+// PairPerson is a person as the pair page shows it.
+type PairPerson struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// PairDevice is a live device and whose it is: Person "" is the house.
+type PairDevice struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Person string `json:"person"`
+}
+
+// whose reads {person, name} from a request body: an existing person's id, or a new name to add, or neither (the
+// house). An empty body is the house. ok false means the answer is written.
+func (p *Pairing) whose(w http.ResponseWriter, r *http.Request) (string, bool) {
+	var body struct {
+		Person string `json:"person"`
+		Name   string `json:"name"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+		http.Error(w, "send {\"person\": id} or {\"name\": a new person} or nothing for the house", 400)
+		return "", false
+	}
+	switch {
+	case body.Name != "" && p.dir != nil:
+		np, err := p.dir.Enroll(body.Name, "")
+		if errors.Is(err, people.ErrBadName) {
+			http.Error(w, err.Error(), 422)
+			return "", false
+		}
+		if err != nil {
+			http.Error(w, "could not save the person", 500)
+			return "", false
+		}
+		return np.ID, true
+	case body.Person != "":
+		if p.dir == nil {
+			http.Error(w, people.ErrNotFound.Error(), 404)
+			return "", false
+		}
+		if _, found := p.dir.ByID(body.Person); !found {
+			http.Error(w, people.ErrNotFound.Error(), 404)
+			return "", false
+		}
+		return body.Person, true
+	}
+	return "", true
+}
+
+// list is what the caller may see on the pair page: the owner sees every live device and person, a person sees
+// their own devices and themselves.
+func (p *Pairing) list(person string, owner bool) (ps []PairPerson, ds []PairDevice) {
+	ps, ds = []PairPerson{}, []PairDevice{}
+	if p.dir != nil {
+		for _, x := range p.dir.List() {
+			if owner || x.ID == person {
+				ps = append(ps, PairPerson{ID: x.ID, Name: x.Name})
+			}
+		}
+	}
+	for _, dv := range p.d.List() {
+		if dv.Revoked {
+			continue
+		}
+		whose := ""
+		if p.dir != nil {
+			if x, ok := p.dir.ByDevice(dv.ID); ok {
+				whose = x.ID
+			}
+		}
+		if owner || (whose != "" && whose == person) {
+			ds = append(ds, PairDevice{ID: dv.ID, Name: dv.Name, Person: whose})
+		}
+	}
+	return ps, ds
+}
+
+// Routes adds the pairing calls (contract/pair): making a code and asking how it went, and the "Belongs to" list.
+func (p *Pairing) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/pair/code", func(w http.ResponseWriter, r *http.Request) {
-		if !owner(w, r) {
+		person, owner, ok := p.caller(w, r)
+		if !ok {
 			return
 		}
-		id, code, until, err := p.Make()
+		if owner {
+			if person, ok = p.whose(w, r); !ok {
+				return
+			}
+		}
+		id, code, until, err := p.Make(person)
 		if err != nil {
 			http.Error(w, err.Error(), 500)
 			return
 		}
-		writePairJSON(w, 201, map[string]any{"id": id, "expiresAt": until.UnixMilli(), "payload": Payload{V: 1, Hubs: p.hosts(r), Code: code}})
+		writePairJSON(w, 201, map[string]any{"id": id, "expiresAt": until.UnixMilli(), "person": person, "payload": Payload{V: 1, Hubs: p.hosts(r), Code: code}})
 	})
 	mux.HandleFunc("GET /v1/pair/code/{id}", func(w http.ResponseWriter, r *http.Request) {
-		if !owner(w, r) {
+		person, owner, ok := p.caller(w, r)
+		if !ok {
 			return
 		}
-		state, device := p.Status(r.PathValue("id"))
-		writePairJSON(w, 200, map[string]string{"state": state, "device": device})
+		state, device, whose := p.Status(r.PathValue("id"))
+		if !owner && whose != person { // a person asks only about their own codes
+			state, device, whose = "gone", "", ""
+		}
+		writePairJSON(w, 200, map[string]string{"state": state, "device": device, "person": whose})
+	})
+	mux.HandleFunc("GET /v1/pair/devices", func(w http.ResponseWriter, r *http.Request) {
+		person, owner, ok := p.caller(w, r)
+		if !ok {
+			return
+		}
+		ps, ds := p.list(person, owner)
+		writePairJSON(w, 200, map[string]any{"owner": owner, "me": person, "people": ps, "devices": ds})
+	})
+	// PUT /v1/pair/devices/{id} says whose a device is. The owner may give any live device to anyone or the house; a
+	// person may only give one of their own devices to the house. The change counts at the very next request.
+	mux.HandleFunc("PUT /v1/pair/devices/{id}", func(w http.ResponseWriter, r *http.Request) {
+		person, owner, ok := p.caller(w, r)
+		if !ok {
+			return
+		}
+		dev := r.PathValue("id")
+		_, ds := p.list(person, owner)
+		found := false
+		for _, d := range ds {
+			found = found || d.ID == dev
+		}
+		if !found {
+			http.Error(w, ErrNotFound.Error(), 404)
+			return
+		}
+		if !owner {
+			var body struct {
+				Person string `json:"person"`
+				Name   string `json:"name"`
+			}
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil || body.Name != "" || (body.Person != "" && body.Person != person) {
+				http.Error(w, "your device can only be given to the house", 403)
+				return
+			}
+			if err := p.link(body.Person, dev); err != nil {
+				http.Error(w, "could not save", 500)
+				return
+			}
+			w.WriteHeader(204)
+			return
+		}
+		to, ok := p.whose(w, r)
+		if !ok {
+			return
+		}
+		if err := p.link(to, dev); err != nil {
+			http.Error(w, "could not save", 500)
+			return
+		}
+		w.WriteHeader(204)
 	})
 }
 
