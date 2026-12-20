@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -59,6 +60,56 @@ func TestWiredJourney(t *testing.T) {
 		if got := get(c.path, c.bearer); got != c.want {
 			t.Errorf("GET %s: got %d, want %d", c.path, got, c.want)
 		}
+	}
+}
+
+// BCX6h: the wired hub links a paired phone to its person, so the inbox opens; a House device still gets 403.
+func TestPairedPhoneOpensInbox(t *testing.T) {
+	data := t.TempDir()
+	h, err := newHub(t.Context(), cfg{
+		Token: "setup-token", DB: filepath.Join(data, "sync.db"), Devices: filepath.Join(data, "devices.json"),
+		People: filepath.Join(data, "people.json"), Backup: t.TempDir(), Key: filepath.Join(t.TempDir(), "hub.key"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { h.Close(); h.live.Close() })
+	call := func(method, path, bearer, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		if bearer != "" {
+			req.Header.Set("Authorization", "Bearer "+bearer)
+		}
+		rec := httptest.NewRecorder()
+		h.handler.ServeHTTP(rec, req)
+		return rec
+	}
+	pair := func(body, name string) (id, key string) {
+		var m struct{ Payload struct{ Code string } }
+		json.Unmarshal(call("POST", "/v1/pair/code", "setup-token", body).Body.Bytes(), &m)
+		var got struct{ ID, Key string }
+		rec := call("POST", "/v1/pair/claim", "", `{"code":"`+m.Payload.Code+`","name":"`+name+`"}`)
+		json.Unmarshal(rec.Body.Bytes(), &got)
+		if rec.Code != 201 {
+			t.Fatalf("claim %s: %d %s", name, rec.Code, rec.Body)
+		}
+		return got.ID, got.Key
+	}
+	phone, phoneKey := pair(`{"name":"Test person"}`, "test-phone")
+	if p, ok := h.people.ByDevice(phone); !ok || p.Name != "Test person" {
+		t.Fatal("the claimed phone is nobody's")
+	}
+	if rec := call("GET", "/v1/inbox", phoneKey, ""); rec.Code != http.StatusOK {
+		t.Fatalf("paired phone on /v1/inbox: %d %s", rec.Code, rec.Body)
+	}
+	_, tabletKey := pair("", "test-tablet")
+	if rec := call("GET", "/v1/inbox", tabletKey, ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("House tablet on /v1/inbox: %d", rec.Code)
+	}
+	if rec := call("PUT", "/v1/pair/devices/"+phone, "setup-token", `{}`); rec.Code != http.StatusNoContent {
+		t.Fatalf("give the phone to the house: %d", rec.Code)
+	}
+	if rec := call("GET", "/v1/inbox", phoneKey, ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("a phone given to the house keeps the inbox: %d", rec.Code)
 	}
 }
 

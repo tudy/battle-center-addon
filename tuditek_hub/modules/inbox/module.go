@@ -15,6 +15,7 @@ const (
 	tblMessages = "inbox_messages"
 	tblReplies  = "inbox_replies"
 	tblPeople   = "inbox_people"
+	tblReads    = "inbox_reads"
 	hubDevice   = "hub"
 )
 
@@ -62,6 +63,17 @@ type Person struct {
 	App            string `json:"app"`
 	ConversationID string `json:"conversationId"`
 	Important      bool   `json:"important"`
+	Owner          string `json:"owner"`
+	Shared         bool   `json:"shared"`
+}
+
+// ReadMark is how far a person has read one conversation: messages posted after UpTo are unread (0: all unread).
+// Its id is owner|app|conversationId.
+type ReadMark struct {
+	ID             string `json:"id"`
+	App            string `json:"app"`
+	ConversationID string `json:"conversationId"`
+	UpTo           int64  `json:"upTo"`
 	Owner          string `json:"owner"`
 	Shared         bool   `json:"shared"`
 }

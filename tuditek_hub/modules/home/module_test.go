@@ -2,15 +2,20 @@ package home
 
 import (
 	"encoding/json"
+	"fmt"
+	"net/http"
 	"os"
+	"path/filepath"
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/tudy/tuditek-hub/core/actions"
 	"github.com/tudy/tuditek-hub/core/cards"
 	"github.com/tudy/tuditek-hub/core/ha/mirror"
+	"github.com/tudy/tuditek-hub/core/store"
 )
 
 // plain turns any Go value into what JSON reads back as, so it can be compared with a case's expect.
@@ -218,11 +223,80 @@ func TestPM25PostsOnceAndClearsAfterFiveMinutes(t *testing.T) {
 
 func TestOpenIsASafeDeviceAction(t *testing.T) {
 	reg := actions.NewRegistry()
-	Register(reg)
+	Register(reg, nil)
 	for _, k := range reg.Kinds() {
 		if k == "open" {
 			return
 		}
 	}
 	t.Fatal("open is not registered")
+}
+
+type fakeHA struct{ calls []string }
+
+func (f *fakeHA) CallService(domain, service string, ids []string, data json.RawMessage) error {
+	f.calls = append(f.calls, domain+"."+service+" "+strings.Join(ids, ",")+" "+string(data))
+	return nil
+}
+
+// BCX12h: each extra action reaches the fake Home Assistant with the right service, entity and data, and bad
+// arguments are refused without a call.
+func TestDeviceSheetExtras(t *testing.T) {
+	reg := actions.NewRegistry()
+	f := &fakeHA{}
+	Register(reg, f)
+	door := doorFor(t, reg)
+	n0 := 0
+	run := func(kind, args string) error {
+		n0++
+		return doneOrErr(door, fmt.Sprint("k", n0), kind, args)
+	}
+	for _, c := range []struct{ kind, args, want string }{
+		{"home.oscillate", `{"on":true}`, `fan.oscillate fan.master_bedroom {"oscillating":true}`},
+		{"home.vacuum.fanSpeed", `{"entityId":"vacuum.robotuds","speed":"Turbo"}`, `vacuum.set_fan_speed vacuum.robotuds {"fan_speed":"Turbo"}`},
+		{"home.tv.source", `{"source":"HDMI 2"}`, `media_player.select_source media_player.living_room_lg_c2_tv {"source":"HDMI 2"}`},
+	} {
+		if err := run(c.kind, c.args); err != nil {
+			t.Fatalf("%s: %v", c.kind, err)
+		}
+		if got := f.calls[len(f.calls)-1]; got != c.want {
+			t.Errorf("%s: called %q, want %q", c.kind, got, c.want)
+		}
+	}
+	n := len(f.calls)
+	for _, c := range []struct{ kind, args string }{
+		{"home.oscillate", `{}`}, {"home.vacuum.fanSpeed", `{"entityId":"light.x","speed":"Turbo"}`},
+		{"home.vacuum.fanSpeed", `{"entityId":"vacuum.a"}`}, {"home.tv.source", `{"source":""}`},
+	} {
+		if run(c.kind, c.args) == nil {
+			t.Errorf("%s %s was accepted", c.kind, c.args)
+		}
+	}
+	if len(f.calls) != n {
+		t.Errorf("a refused action reached Home Assistant: %v", f.calls[n:])
+	}
+	nilReg := actions.NewRegistry()
+	Register(nilReg, nil)
+	if doneOrErr(doorFor(t, nilReg), "n", "home.oscillate", `{"on":true}`) == nil {
+		t.Error("no Home Assistant link should be an error")
+	}
+}
+
+func doorFor(t *testing.T, reg *actions.Registry) *actions.Door {
+	t.Helper()
+	s, err := store.OpenStore(filepath.Join(t.TempDir(), "sync.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return actions.Routes(http.NewServeMux(), s, reg)
+}
+
+// doneOrErr runs one action through the door; anything but "done" is an error.
+func doneOrErr(d *actions.Door, key, kind, args string) error {
+	st, detail, err := d.Run(key, kind, json.RawMessage(args), time.Now().UnixMilli(), "test")
+	if err == nil && st != "done" {
+		err = fmt.Errorf("%s: %s", st, detail)
+	}
+	return err
 }

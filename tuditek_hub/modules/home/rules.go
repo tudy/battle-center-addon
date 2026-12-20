@@ -17,18 +17,19 @@ import (
 
 // The entities the rules name (contract/home, "Entities the rules name").
 const (
-	dyFan    = "fan.master_bedroom"
-	dyClim   = "climate.master_bedroom"
-	dyNight  = "switch.master_bedroom_night_mode"
-	ecobee   = "climate.ecobee"
-	tvID     = "media_player.living_room_lg_c2_tv"
-	tabBatt  = "sensor.galaxy_tab_battery_level"
-	tabState = "sensor.galaxy_tab_battery_state"
-	pm25ID   = "sensor.master_bedroom_pm_2_5"
-	filterID = "sensor.master_bedroom_filter_life"
+	dyFan     = "fan.master_bedroom"
+	dyClim    = "climate.master_bedroom"
+	dyNight   = "switch.master_bedroom_night_mode"
+	ecobee    = "climate.ecobee"
+	tvID      = "media_player.living_room_lg_c2_tv"
+	tabBatt   = "sensor.galaxy_tab_battery_level"
+	tabState  = "sensor.galaxy_tab_battery_state"
+	pm25ID    = "sensor.master_bedroom_pm_2_5"
+	filterID  = "sensor.master_bedroom_filter_life"
+	weatherID = "weather.home"
 )
 
-var roles = []string{dyFan, dyClim, dyNight, ecobee, tvID, tabState, pm25ID, filterID}
+var roles = []string{dyFan, dyClim, dyNight, ecobee, tvID, tabState, pm25ID, filterID, weatherID}
 
 var roomNames = map[string]string{"living": "living room", "kitchen": "kitchen", "bath": "bathroom", "bed": "bedroom"}
 
@@ -89,6 +90,7 @@ type Climate struct {
 	Dyson         Dyson    `json:"dyson"`
 	PM25          *float64 `json:"pm25"`
 	FilterPercent *float64 `json:"filterPercent"`
+	Outside       *float64 `json:"outside"`
 }
 
 type Ecobee struct {
@@ -104,6 +106,8 @@ type Dyson struct {
 	Auto   bool     `json:"auto"`
 	Speed  float64  `json:"speed"`
 	Night  bool     `json:"night"`
+	// BCX12h: null when Home Assistant has no oscillating attribute.
+	Oscillating *bool `json:"oscillating"`
 }
 
 type Vacuum struct {
@@ -111,10 +115,15 @@ type Vacuum struct {
 	Name     string   `json:"name"`
 	State    string   `json:"state"`
 	Battery  *float64 `json:"battery"`
+	// BCX12h: the fan speed now and the speeds to pick from.
+	FanSpeed     *string  `json:"fanSpeed"`
+	FanSpeedList []string `json:"fanSpeedList"`
 }
 
 type TV struct {
-	On bool `json:"on"`
+	On         bool     `json:"on"`
+	Source     *string  `json:"source"` // BCX12h: the input now and the inputs to pick from
+	SourceList []string `json:"sourceList"`
 }
 
 type Battery struct {
@@ -210,6 +219,32 @@ func nstr(p *float64) string {
 	return fmtNum(*p)
 }
 
+func boolP(v any) *bool {
+	if b, ok := v.(bool); ok {
+		return &b
+	}
+	return nil
+}
+
+func attrStr(v any) *string {
+	if str, ok := v.(string); ok && str != "" {
+		return &str
+	}
+	return nil
+}
+
+// strList keeps the strings of a Home Assistant list attribute; anything else is an empty list.
+func strList(v any) []string {
+	out := []string{}
+	l, _ := v.([]any)
+	for _, x := range l {
+		if str, ok := x.(string); ok {
+			out = append(out, str)
+		}
+	}
+	return out
+}
+
 func eqs(p *string, v string) bool { return p != nil && *p == v }
 
 // TakeSnapshot works out the snapshot (rule 1) from Home Assistant states.
@@ -285,18 +320,22 @@ func TakeSnapshot(ents []mirror.Entity) Snapshot {
 	s.Climate = Climate{
 		Ecobee: Ecobee{Mode: stateP(ecobee), Target: numP(attr(ecobee, "temperature")), Inside: numP(attr(ecobee, "current_temperature"))},
 		Dyson: Dyson{On: m[dyFan].State == "on", Hvac: stateP(dyClim), Target: target, Auto: auto == "Auto",
-			Speed: speed, Night: m[dyNight].State == "on"},
+			Speed: speed, Night: m[dyNight].State == "on", Oscillating: boolP(attr(dyFan, "oscillating"))},
 		PM25:          numP(m[pm25ID].State),
 		FilterPercent: numP(m[filterID].State),
+		Outside:       numP(attr(weatherID, "temperature")),
 	}
 	for _, e := range sorted {
 		if dom(e.EntityID) == "vacuum" {
-			s.Vacuum = &Vacuum{EntityID: e.EntityID, Name: name(e), State: e.State, Battery: numP(e.Attributes["battery_level"])}
+			s.Vacuum = &Vacuum{EntityID: e.EntityID, Name: name(e), State: e.State, Battery: numP(e.Attributes["battery_level"]),
+				FanSpeed: attrStr(e.Attributes["fan_speed"]), FanSpeedList: strList(e.Attributes["fan_speed_list"])}
 			break
 		}
 	}
+	s.TV.SourceList = []string{}
 	if tv, ok := m[tvID]; ok {
 		s.TV.On = tv.State != "off" && tv.State != "unavailable"
+		s.TV.Source, s.TV.SourceList = attrStr(tv.Attributes["source"]), strList(tv.Attributes["source_list"])
 	}
 	for _, e := range sorted {
 		if dom(e.EntityID) != "sensor" || e.Attributes["device_class"] != "battery" || e.Attributes["unit_of_measurement"] != "%" {

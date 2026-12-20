@@ -424,3 +424,58 @@ func (r *rig) plain(m Message) Message {
 	}
 	return p
 }
+
+// BCX15h: read marks live in the store, the app can mark read or unread, and only for the caller's own conversations.
+func (r *rig) unread() int {
+	r.t.Helper()
+	var rows []struct {
+		Unread int `json:"unread"`
+	}
+	w := r.do("GET", "/v1/inbox", "")
+	if err := json.Unmarshal(w.Body.Bytes(), &rows); err != nil || len(rows) != 1 {
+		r.t.Fatalf("list %q: %v", w.Body.String(), err)
+	}
+	return rows[0].Unread
+}
+
+func TestReadMarkSurvivesRestartAndCanBeUndone(t *testing.T) {
+	r := newRig(t)
+	r.post("hi", t0)
+	if r.unread() != 1 {
+		t.Fatal("want 1 unread")
+	}
+	if c := r.do("POST", "/v1/inbox/whatsapp/c7f3/read", "").Code; c != 200 {
+		t.Fatalf("mark read: %d", c)
+	}
+	// a new api over the same store (a restart) keeps the mark
+	mux := http.NewServeMux()
+	Routes(mux, r.s, r.f, func(*http.Request) Caller { return r.who }, Settings{Now: func() int64 { return r.now }}, r.key)
+	r.mux = mux
+	if r.unread() != 0 {
+		t.Fatal("read mark lost after restart")
+	}
+	r.post("again", t0+1000)
+	if r.unread() != 1 {
+		t.Fatal("a newer message must be unread")
+	}
+	r.do("GET", "/v1/inbox/whatsapp/c7f3", "") // opening marks read
+	if r.unread() != 0 {
+		t.Fatal("opening must mark read")
+	}
+	if c := r.do("POST", "/v1/inbox/whatsapp/c7f3/read", `{"unread":true}`).Code; c != 200 || r.unread() != 2 {
+		t.Fatalf("mark unread: %d, unread %d", c, r.unread())
+	}
+}
+
+func TestReadMarkRefusals(t *testing.T) {
+	r := newRig(t)
+	r.post("hi", t0)
+	r.who = Caller{Person: "sam", Device: "phone-2"}
+	if c := r.do("POST", "/v1/inbox/whatsapp/c7f3/read", "").Code; c != 403 {
+		t.Fatalf("another person's conversation: want 403, got %d", c)
+	}
+	r.who = Caller{Device: "tv", House: true}
+	if c := r.do("POST", "/v1/inbox/whatsapp/c7f3/read", "").Code; c != 403 {
+		t.Fatalf("house device: want 403, got %d", c)
+	}
+}

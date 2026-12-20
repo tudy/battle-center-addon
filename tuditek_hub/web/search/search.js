@@ -10,13 +10,13 @@
 #tt-search{padding:20px 40px 0;background:var(--rn-void)}
 #tt-search .ts-bar{display:flex;align-items:center;gap:14px}
 #tt-search .sbox{flex:1;display:flex;align-items:center;gap:10px;max-width:520px;min-height:40px;padding:0 14px;
-  color:var(--rn-text-muted);background:var(--rn-raised);border:1px solid var(--rn-edge);border-radius:20px}
+  color:var(--rn-text-muted);background:var(--rn-raised);border:1px solid var(--rn-edge);border-radius:var(--rn-radius-chip)}
 #tt-search .sbox:focus-within{border-color:var(--rn-accent)}
 #tt-search input{flex:1;min-width:0;min-height:38px;background:none;border:0;color:var(--rn-text);
   font:400 14px/1.3 var(--rn-font-body,system-ui,sans-serif);outline:none}
 #tt-search input::placeholder{color:var(--rn-text-muted);opacity:1}
 #tt-search kbd{font:600 14px/1 var(--rn-font-mono,monospace);color:var(--rn-text-muted);
-  border:1px solid var(--rn-edge);border-radius:6px;padding:6px 8px}
+  border:1px solid var(--rn-edge);border-radius:var(--rn-radius-control);padding:6px 8px}
 #tt-search .res{padding:10px 0 4px;display:flex;flex-direction:column;gap:14px;max-width:720px}
 #tt-search:not(:focus-within) .msg.hint{display:none} /* board 4 draws the bare pill; the hint shows once the cursor is in it */
 #tt-search .msg{margin:0;padding:8px 4px;font-size:18px;color:var(--rn-text-muted)}
@@ -29,7 +29,7 @@
 #tt-search .hit b{font-weight:600;display:block;overflow-wrap:anywhere}
 #tt-search .hit mark{background:none;color:var(--rn-accent);font-weight:700}
 #tt-search .hit small{display:block;font-size:15px;color:var(--rn-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media (max-width:719px){#tt-search{padding:12px 16px 0}#tt-search kbd{display:none}#tt-search .sbox{min-width:0;min-height:56px;border-radius:28px}#tt-search input{min-height:54px;font-size:18px}}`;
+@media (max-width:719px){#tt-search{padding:12px 16px 0}#tt-search kbd{display:none}#tt-search .sbox{min-width:0;min-height:56px;border-radius:var(--rn-radius-chip)}#tt-search input{min-height:54px;font-size:18px}}`;
 
   const norm = s => String(s == null ? '' : s).normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
   // The same tokens the hub makes: first 200 characters, normalized, split on what is not a letter or digit, at most 8.

@@ -56,7 +56,6 @@ type api struct {
 
 	mu    sync.Mutex
 	posts map[string][]int64 // device -> post times within the last hour (shortcut: lost on restart)
-	read  map[string]int64   // owner|app|conversation -> newest posted time the person has opened (shortcut: lost on restart)
 }
 
 // Routes serves the inbox endpoints. The mux must be guarded by the device-key check, so no request is anonymous.
@@ -71,11 +70,12 @@ func Routes(mux *http.ServeMux, s *store.Store, f *feed.Feed, who Who, set Setti
 	if len(set.Apps) == 0 {
 		set.Apps = []string{"whatsapp", "gmessages"}
 	}
-	a := &api{s: s, f: f, who: who, set: set, key: key, posts: map[string][]int64{}, read: map[string]int64{}}
+	a := &api{s: s, f: f, who: who, set: set, key: key, posts: map[string][]int64{}}
 	mux.HandleFunc("POST /v1/inbox", a.post)
 	mux.HandleFunc("GET /v1/inbox", a.list)
 	mux.HandleFunc("GET /v1/inbox/replies", a.queued)
 	mux.HandleFunc("GET /v1/inbox/{app}/{conversationId}", a.conversation)
+	mux.HandleFunc("POST /v1/inbox/{app}/{conversationId}/read", a.markRead)
 	mux.HandleFunc("POST /v1/inbox/replies", a.reply)
 	mux.HandleFunc("POST /v1/inbox/replies/{id}", a.replyResult)
 	mux.HandleFunc("PUT /v1/inbox/people/{app}/{conversationId}", a.person)
@@ -271,13 +271,23 @@ func (a *api) list(w http.ResponseWriter, r *http.Request) {
 			important[ckey(c.Person, p.V.App, p.V.ConversationID)] = p.V.Important
 		}
 	}
+	marks, err := live[ReadMark](a.s, tblReads)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	read := map[string]int64{}
+	for _, m := range marks {
+		if m.V.Owner == c.Person {
+			read[ckey(c.Person, m.V.App, m.V.ConversationID)] = m.V.UpTo
+		}
+	}
 	type conv struct {
 		last   Message
 		turns  []Turn
 		unread int
 	}
 	convs := map[string]*conv{}
-	a.mu.Lock()
 	for _, rr := range msgs {
 		m := rr.V
 		if m.Owner != c.Person {
@@ -293,11 +303,10 @@ func (a *api) list(w http.ResponseWriter, r *http.Request) {
 		if m.PostedAt >= cv.last.PostedAt {
 			cv.last = m
 		}
-		if !m.FromSelf && m.PostedAt > a.read[k] {
+		if !m.FromSelf && m.PostedAt > read[k] {
 			cv.unread++
 		}
 	}
-	a.mu.Unlock()
 	type row struct {
 		App              string `json:"app"`
 		ConversationID   string `json:"conversationId"`
@@ -383,11 +392,86 @@ func (a *api) conversation(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Slice(replies, func(i, j int) bool { return replies[i].CreatedAt < replies[j].CreatedAt })
 	if before == 0 && newest > 0 {
-		a.mu.Lock()
-		a.read[ckey(c.Person, app, convID)] = newest
-		a.mu.Unlock()
+		if err := a.setRead(c, app, convID, newest); err != nil {
+			fail(w, err)
+			return
+		}
 	}
 	send(w, http.StatusOK, map[string]any{"messages": page, "replies": replies})
+}
+
+// setRead stores how far the caller has read a conversation.
+func (a *api) setRead(c Caller, app, convID string, upTo int64) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	id := ckey(c.Person, app, convID)
+	prev, found, err := find[ReadMark](a.s, tblReads, id)
+	if err != nil {
+		return err
+	}
+	at := a.set.Now()
+	if found {
+		if upTo != 0 && prev.V.UpTo > upTo { // a slower request never moves the mark back
+			upTo = prev.V.UpTo
+		}
+		if prev.V.UpTo == upTo {
+			return nil
+		}
+		at = stamp(at, prev.At)
+	}
+	return put(a.s, tblReads, id, at, c.Device, ReadMark{ID: id, App: app, ConversationID: convID, UpTo: upTo, Owner: c.Person})
+}
+
+// POST /v1/inbox/{app}/{conversationId}/read: mark the caller's conversation read up to its newest message, or
+// unread with {"unread": true}.
+func (a *api) markRead(w http.ResponseWriter, r *http.Request) {
+	c, ok := a.personal(w, r)
+	if !ok {
+		return
+	}
+	app, convID := r.PathValue("app"), r.PathValue("conversationId")
+	var in struct {
+		Unread bool `json:"unread"`
+	}
+	if r.ContentLength != 0 && !decode(w, r, &in) {
+		return
+	}
+	if !known[app] {
+		http.NotFound(w, r)
+		return
+	}
+	msgs, err := live[Message](a.s, tblMessages)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	var newest int64
+	foreign := false
+	for _, rr := range msgs {
+		if m := rr.V; m.App == app && m.ConversationID == convID {
+			if m.Owner == c.Person {
+				newest = max(newest, m.PostedAt)
+			} else {
+				foreign = true
+			}
+		}
+	}
+	if newest == 0 {
+		if foreign {
+			http.Error(w, "not your conversation", http.StatusForbidden)
+		} else {
+			http.NotFound(w, r)
+		}
+		return
+	}
+	if in.Unread {
+		newest = 0
+	}
+	if err := a.setRead(c, app, convID, newest); err != nil {
+		fail(w, err)
+		return
+	}
+	send(w, http.StatusOK, map[string]any{"app": app, "conversationId": convID, "read": !in.Unread})
 }
 
 // POST /v1/inbox/replies: queue a reply. Same key twice returns the first reply and queues nothing.
