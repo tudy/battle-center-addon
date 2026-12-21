@@ -2,7 +2,7 @@
 // and a Back button to the list. Wraps window.BK.openBoard (table.js); a data board goes to the table as before.
 // Loaded last, after refresh.js. The page is the hub's own file at /boards/{slug}/ (contract/boards "Custom pages").
 (function () {
-  const { api, el, button, crumbs, show$, loadingAfterHalfSecond } = window.BK;
+  const { api, el, backButton, show$, loadingAfterHalfSecond } = window.BK;
   const openTable = window.BK.openBoard;
 
   // The same policy as the response header of /boards/{slug}/ (contract/boards "Custom pages"). srcdoc ignores that
@@ -64,10 +64,9 @@
   }
 
   async function pageScreen(board, status, seq) {
-    crumbs([{ text: 'Boards', href: '#/' }, { text: board.name }]);
     const head = el('div', 'tools');
-    head.append(button('Back', () => { location.hash = '#/'; }, 'ghost'), el('h2', 'grow', board.name), el('span', 'tag', 'Page'));
-    const body = el('div');
+    head.append(backButton(), el('h2', null, board.name), el('span', 'tag', 'Page'));
+    const body = el('div', 'screen');
     body.append(head);
     // The banner sits in its own slot, so a status change can redraw it in place.
     const slot = el('div');

@@ -30,5 +30,5 @@ body.tt-has-nav{padding-bottom:88px}
   body.tt-has-nav{padding-bottom:0;padding-left:208px}
 }
 @media (prefers-reduced-motion:reduce){.tt-nav a{transition:none}}
-/* the rail carries the logo, so a page's own wordmark goes from 720 px up */
-@media (min-width:720px){body.tt-has-nav .rn-wordmark{display:none}}
+/* the rail carries the logo, so a page's own wordmark goes from 720 px up; a top bar with only that, or with a Hub button (the rail's Now), goes too */
+@media (min-width:720px){body.tt-has-nav .rn-wordmark,body.tt-has-nav header.bar,body.tt-has-nav header.top:has(>a[href="/"]){display:none}}
