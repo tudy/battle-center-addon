@@ -3,7 +3,7 @@
 // /v1/boards/from-paste. The type check below is the browser copy of contract/boards rule 4 for the types a paste
 // can guess; contract/boards/cases.json is the shared suite. Attaches window.BK.openPaste.
 (function () {
-  const { api, el, button, crumbs } = window.BK;
+  const { api, el, button } = window.BK;
   const TYPES = ['text', 'number', 'money', 'date', 'link', 'choice', 'check'];
   const NUM = /^-?\d{1,3}(,\d{3})*(\.\d+)?$|^-?\d+(\.\d+)?$/;
   const TRUE = ['yes', 'y', 'true', 'x', '✓', '✔', 'done'];
@@ -151,7 +151,6 @@
   }
 
   function openPaste() {
-    crumbs([{ text: 'Boards', href: '#/' }, { text: 'Paste a table' }]);
     guess = null; fix = {}; text = '';
     const area = el('textarea');
     area.setAttribute('aria-label', 'Pasted text');

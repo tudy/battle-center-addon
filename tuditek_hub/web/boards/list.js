@@ -88,15 +88,8 @@
   const change = (table, id, data) => ({ table, id, updatedAt: Date.now(), deviceId: DEVICE, deleted: false, data });
   const saveChanges = changes => api('/v1/changes', { method: 'POST', body: JSON.stringify({ changes }) });
 
-  const crumbs = parts => {
-    const c = document.getElementById("crumbs");
-    c.replaceChildren();
-    parts.forEach((p, i) => {
-      if (i) c.append(" / ");
-      c.append(p.href ? linkTo(p.href, p.text) : document.createTextNode(p.text));
-    });
-  };
-  const linkTo = (href, text) => { const a = el('a', null, text); a.href = href; return a; };
+  // The way back to the list, beside the title of a board. The title itself is drawn once, so there is no path line above it.
+  const backButton = () => button('Back', () => { location.hash = '#/'; }, 'ghost');
 
   const app = () => document.getElementById('app');
   const show$ = node => app().replaceChildren(node);
@@ -125,7 +118,6 @@
 
   // The board list. Empty shows the first-run choice; a page board is marked so it is not opened as a table.
   async function vList() {
-    crumbs([{ text: 'Boards' }]);
     const stop = loadingAfterHalfSecond();
     let list;
     try {
@@ -168,7 +160,6 @@
 
   // New board: pick a template, name it, make it. The template's columns and view come from the hub.
   function vNew() {
-    crumbs([{ text: 'Boards', href: '#/' }, { text: 'New board' }]);
     let pick = 'shopping';
     const name = el('input');
     name.setAttribute('aria-label', 'Name');
@@ -219,7 +210,7 @@
     return vList();
   }
 
-  window.BK = { api, saveChanges, change, show, sortRows, ago, crumbs, show$, errorBanner, skeleton, loadingAfterHalfSecond, button, el, TPL, DEVICE };
+  window.BK = { api, saveChanges, change, show, sortRows, ago, backButton, show$, errorBanner, skeleton, loadingAfterHalfSecond, button, el, TPL, DEVICE };
   window.addEventListener('hashchange', route);
   // After every board script has loaded (the last one is paste.js), so a first hash can open any screen.
   document.addEventListener('DOMContentLoaded', route);

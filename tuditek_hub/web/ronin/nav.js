@@ -3,6 +3,13 @@
 // Current page: aria-current="page". Targets are 56 px.
 (function () {
   if (document.querySelector('nav.tt-nav')) return;
+  // AV8: the Utilties app shows a hub page inside its own window (?embed=1): its header, rail and search belong to the app, so none is drawn here.
+  if (new URLSearchParams(location.search).get('embed') === '1') {
+    const hide = document.createElement('style');
+    hide.textContent = 'header.bar,header.top,.rn-wordmark{display:none!important}body{padding-top:0!important}main{padding-top:16px!important}';
+    document.head.append(hide);
+    return;
+  }
   const PAGES = [
     { href: '/', label: 'Now' },
     { href: '/routines/', label: 'Routines' },

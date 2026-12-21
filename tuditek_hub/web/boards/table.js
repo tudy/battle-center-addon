@@ -2,7 +2,7 @@
 // the sheet (sheet.js). Loaded after list.js (uses window.BK). Writes go through POST /v1/changes; after each write the
 // board is read again, so the screen shows the hub's copy. Kanban lanes and the filter are in views.js (BD5b).
 (function () {
-  const { api, saveChanges, change, show, sortRows, crumbs, show$, errorBanner, skeleton, loadingAfterHalfSecond, button, el } = window.BK;
+  const { api, saveChanges, change, show, sortRows, backButton, show$, errorBanner, skeleton, loadingAfterHalfSecond, button, el } = window.BK;
 
   const isBlank = v => v === null || v === undefined || v === '';
   const maxOrder = rows => rows.reduce((m, r) => Math.max(m, r.order), -1);
@@ -145,8 +145,9 @@
     } catch (err) {
       stop();
       if (err.status === 404) {
-        crumbs([{ text: 'Boards', href: '#/' }]);
-        show$(el('p', 'ok', 'That board is gone. Back to the list.'));
+        const gone = el('div', 'tools');
+        gone.append(backButton(), el('p', 'ok', 'That board is gone. Back to the list.'));
+        show$(gone);
         return;
       }
       show$(errorBanner(err, () => openBoard(id)));
@@ -154,13 +155,12 @@
     }
     stop();
     const { board, columns, rows } = data;
-    crumbs([{ text: 'Boards', href: '#/' }, { text: board.name }]);
     const st = { board, columns, rows, view: board.view };
     window.BK.boardState = st;
     const kanbanCol = window.BK.kanbanColumn(board, columns);
 
     const head = el('div', 'tools');
-    head.append(el('h2', 'grow', board.name));
+    head.append(backButton(), el('h2', null, board.name));
     const seg = el('div', 'seg');
     seg.setAttribute('role', 'group');
     seg.setAttribute('aria-label', 'View');
@@ -176,7 +176,7 @@
     }
     head.append(seg);
 
-    const body = el('div');
+    const body = el('div', 'screen');
     body.append(head);
 
     const filter = el('input', 'filter');
