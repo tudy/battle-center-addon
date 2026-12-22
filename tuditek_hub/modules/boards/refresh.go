@@ -177,10 +177,15 @@ func runBoard(s *store.Store, fd *feed.Feed, id string, now time.Time) error {
 		}
 		changes = append(changes, c)
 	}
-	for rid := range old {
+	for rid, r := range old {
 		if !kept[rid] {
-			changes = append(changes, store.Change{Table: "board_rows", ID: rid, UpdatedAt: time.Now().UnixMilli(),
-				DeviceID: "hub", Deleted: true})
+			// The delete keeps the row's data, as the web view's does, so it still names its board and owner.
+			c, err := change("board_rows", rid, rowRec{Row: r, BoardID: id, Owner: b.Owner, Shared: b.Shared})
+			if err != nil {
+				return err
+			}
+			c.Deleted = true
+			changes = append(changes, c)
 		}
 	}
 	if len(changes) > 0 {

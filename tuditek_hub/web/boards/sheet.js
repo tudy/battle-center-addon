@@ -104,8 +104,9 @@
     }, 'go');
     const del = button('Delete row', async () => {
       close(scrim);
+      const deletedAt = Date.now();
       try {
-        await saveChanges([{ table: 'board_rows', id: row.id, updatedAt: Date.now(), deviceId: window.BK.DEVICE, deleted: true, data: rowData(board, row, row.cells) }]);
+        await saveChanges([{ table: 'board_rows', id: row.id, updatedAt: deletedAt, deviceId: window.BK.DEVICE, deleted: true, data: rowData(board, row, row.cells) }]);
       } catch (err) {
         window.BK.alertBox('Could not delete. ' + err.message);
         return;
@@ -113,7 +114,9 @@
       await window.BK.reopenBoard();
       undoBar('Row deleted.', async () => {
         try {
-          await saveChanges([change('board_rows', row.id, rowData(board, row, row.cells))]);
+          // The newest change wins, so the undo is always newer than the delete, also when the clock was set back.
+          const back = change('board_rows', row.id, rowData(board, row, row.cells));
+          await saveChanges([{ ...back, updatedAt: Math.max(back.updatedAt, deletedAt + 1) }]);
         } catch (err) {
           window.BK.alertBox('Could not undo. ' + err.message);
         }

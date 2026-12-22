@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -110,6 +111,80 @@ func TestPairedPhoneOpensInbox(t *testing.T) {
 	}
 	if rec := call("GET", "/v1/inbox", phoneKey, ""); rec.Code != http.StatusForbidden {
 		t.Fatalf("a phone given to the house keeps the inbox: %d", rec.Code)
+	}
+}
+
+// BCPF2: through the wired hub, one search finds a sealed message by its text and by its chat's name, for its owner's
+// own device only, and nothing it opened reaches the data folder.
+func TestSearchFindsSealedMessages(t *testing.T) {
+	data := t.TempDir()
+	keyPath := filepath.Join(t.TempDir(), "hub.key")
+	if code := newKey(keyPath); code != 0 {
+		t.Fatal("no key made")
+	}
+	h, err := newHub(t.Context(), cfg{
+		Token: "setup-token", DB: filepath.Join(data, "sync.db"), Devices: filepath.Join(data, "devices.json"),
+		People: filepath.Join(data, "people.json"), Backup: t.TempDir(), Key: keyPath,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { h.Close(); h.live.Close() })
+	call := func(method, path, bearer, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.handler.ServeHTTP(rec, req)
+		return rec
+	}
+	pair := func(body, name string) string {
+		var m struct{ Payload struct{ Code string } }
+		json.Unmarshal(call("POST", "/v1/pair/code", "setup-token", body).Body.Bytes(), &m)
+		var got struct{ Key string }
+		rec := call("POST", "/v1/pair/claim", "", `{"code":"`+m.Payload.Code+`","name":"`+name+`"}`)
+		json.Unmarshal(rec.Body.Bytes(), &got)
+		if rec.Code != 201 {
+			t.Fatalf("claim %s: %d %s", name, rec.Code, rec.Body)
+		}
+		return got.Key
+	}
+	phone, other, tablet := pair(`{"name":"Test person"}`, "test-phone"), pair(`{"name":"Someone else"}`, "other-phone"), pair("", "test-tablet")
+	post := fmt.Sprintf(`{"packageName":"com.whatsapp","conversationId":"c7","conversationName":"Quarry club","sender":"Robin",
+		"text":"Bring the zeppelin tickets","postedAt":%d,"group":true}`, time.Now().UnixMilli())
+	if rec := call("POST", "/v1/inbox", phone, post); rec.Code != 200 {
+		t.Fatalf("post: %d %s", rec.Code, rec.Body)
+	}
+	const open = `"open":"/inbox/whatsapp/c7"`
+	for _, c := range []struct {
+		name, query, key string
+		found            bool
+	}{
+		{"by part of a word of its text", "q=zepp&include=inbox", phone, true},
+		{"by its chat's name", "q=quarry&include=inbox", phone, true},
+		{"without include=inbox", "q=zepp", phone, false},
+		{"another person", "q=zepp&include=inbox", other, false},
+		{"a House device", "q=zepp&include=inbox", tablet, false},
+		{"the household token", "q=zepp&include=inbox", "setup-token", false},
+	} {
+		rec := call("GET", "/v1/search?"+c.query, c.key, "")
+		if rec.Code != 200 || strings.Contains(rec.Body.String(), open) != c.found {
+			t.Errorf("%s: want found=%v, got %d %s", c.name, c.found, rec.Code, rec.Body)
+		}
+	}
+	files, err := os.ReadDir(data)
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no data folder to look in: %v", err)
+	}
+	for _, f := range files {
+		raw, err := os.ReadFile(filepath.Join(data, f.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, word := range []string{"zeppelin", "Quarry", "Robin"} {
+			if strings.Contains(string(raw), word) {
+				t.Errorf("%s holds %q in plain text", f.Name(), word)
+			}
+		}
 	}
 }
 

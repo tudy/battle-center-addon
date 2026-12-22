@@ -11,15 +11,14 @@ import (
 	"github.com/tudy/tuditek-hub/core/store"
 )
 
-// CoreSources are the lines core/search holds. Board rows come from modules/boards (SearchSource), registered in
-// cmd/hub: boards imports this package, so it cannot be listed here.
+// CoreSources are the lines core/search holds. Board rows and messages come from modules/boards and modules/inbox
+// (SearchSource), registered in cmd/hub: they import this package, so they cannot be listed here.
 func CoreSources() []Source {
 	return []Source{
 		table("tasks", "tasks", "title", nil, "due", "/tasks/{id}", false),
 		routines(),
 		notes(),
 		shares(),
-		table("inbox", "inbox_messages", "conversationName", []string{"sender", "text"}, "text", "/inbox/{app}/{conversationId}", true),
 		logCards(),
 	}
 }

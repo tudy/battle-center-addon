@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"time"
 )
 
 // pages holds every boards/{slug}/page.html, so the hub serves reviewed files from its own binary.
@@ -32,4 +33,17 @@ func Page(slug string) ([]byte, bool) {
 		}
 	}
 	return nil, false
+}
+
+// PageDate is when the private copy of slug's page was last saved. An embedded page has no date of its own: false.
+func PageDate(slug string) (time.Time, bool) {
+	dir := os.Getenv("HUB_PAGES_DIR")
+	if dir == "" || !validSlug.MatchString(slug) {
+		return time.Time{}, false
+	}
+	fi, err := os.Stat(filepath.Join(dir, slug, "page.html"))
+	if err != nil {
+		return time.Time{}, false
+	}
+	return fi.ModTime(), true
 }

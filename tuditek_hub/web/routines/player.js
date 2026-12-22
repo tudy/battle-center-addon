@@ -1,7 +1,7 @@
 // The routine player (Runway): the start sheet, the run with its step countdown, and the done screen.
 // The hub owns the fit rule (POST /v1/routines/{id}/plan) and the actions (POST /v1/actions). This page writes the
-// run and step rows through POST /v1/changes. The countdown rules are copied from contract/routines/README.md (rules 2
-// and 3) so the page can tick each second; contract/routines/cases.json proves the copy (tests/web/routines-player.spec.js).
+// run and step rows through POST /v1/changes. The countdown rules are copied from contract/routines/README.md (rules 2,
+// 3, 4 and 7) so the page can tick each second; contract/routines/cases.json proves the copy (tests/web/routines-player.spec.js).
 // Text is set with textContent only, so a name can never inject markup.
 (function () {
   const KEY = 'hubKey';
@@ -33,6 +33,36 @@
     remaining: c => c.planned + c.extra - active(c),
     slack: c => secs(c.leaveByAt - c.now) - Math.max(c.remainingSeconds, 0) - c.restSeconds,
     eta: c => c.now + (Math.max(c.remainingSeconds, 0) + c.restSeconds) * 1000,
+    // Rule 7: the run's order, steps in laterIds last.
+    order: (steps, laterIds) => {
+      const later = [...new Set(laterIds || [])].map(id => steps.find(s => s.id === id)).filter(Boolean);
+      return steps.filter(s => !later.includes(s)).concat(later);
+    },
+    // Rule 4, one event on a run row: {kept, run, closed}. kept is in the run's order; closed is the step_run, or null.
+    play: (kept, run, type, at) => {
+      const next = Object.assign({}, run);
+      const i = kept.findIndex(k => k.id === run.currentStepId);
+      const cur = kept[i];
+      const begin = id => Object.assign(next, { currentStepId: id, stepStartedAt: at, extraSeconds: 0, pausedSeconds: 0, pausedAt: null });
+      let closed = null;
+      if (type === 'start') begin(kept[0].id);
+      else if (!cur) return { kept, run, closed };
+      else if (type === 'add') next.extraSeconds += 120;
+      else if (type === 'pause') next.pausedAt = at;
+      else if (type === 'resume') { next.pausedSeconds += secs(at - run.pausedAt); next.pausedAt = null; }
+      else if (type === 'later') {
+        if (i === kept.length - 1) return { kept, run, closed };
+        next.laterIds = (run.laterIds || []).filter(id => id !== cur.id).concat(cur.id);
+        begin(kept[i + 1].id);
+        kept = rules.order(kept, [cur.id]);
+      } else {
+        closed = { id: run.id + ':' + cur.id, runId: run.id, stepId: cur.id, plannedSeconds: cur.planned, extraSeconds: run.extraSeconds,
+          actualSeconds: active(Object.assign({ now: at }, run)), skipped: type === 'skip', at };
+        if (kept[i + 1]) begin(kept[i + 1].id);
+        else Object.assign(next, { finishedAt: at, currentStepId: null, extraSeconds: 0, pausedSeconds: 0, pausedAt: null });
+      }
+      return { kept, run: next, closed };
+    },
   };
 
   async function api(path, opts) {
@@ -105,6 +135,8 @@
         .catch(() => {});
     });
   }
+
+  const playStep = (s, p) => ({ id: s.id, planned: p.seconds, name: s.name, emoji: s.emoji, optional: !!s.optional, auto: !!s.auto, actions: s.actions || [] });
 
   // ---- the start sheet ----
 
@@ -267,7 +299,7 @@
       const avail = st.mode === 'leave' ? secs(st.leaveMs - now) : st.mode === 'minutes' ? st.minutes * 60 : total;
       const kept = res.steps.filter(p => !p.dropped).map(p => {
         const s = session.byId[p.id];
-        return { id: s.id, planned: p.seconds, name: s.name, emoji: s.emoji, optional: !!s.optional, actions: s.actions || [] };
+        return playStep(s, p);
       });
       if (!kept.length) { say('Nothing fits in that time. Give more minutes.'); return; }
       const run = {
@@ -345,6 +377,8 @@
     const s = session;
     if (!s || !s.run || s.i >= s.kept.length) return;
     const { cur, run, now, rem, rest } = nowCurrent();
+    // Rule 2: an auto step moves on at zero, only on the device that plays the run.
+    if (cur.auto && rem <= 0 && run.pausedAt == null && run.device === DEVICE) { closeStep(false); return; }
     const refs = s.refs;
     const over = rem < 0;
     refs.pos.textContent = (s.i + 1) + '/' + s.kept.length;
@@ -395,45 +429,39 @@
     });
   }
 
+  // Applies one event to the open run and returns the step_run it closed, or null.
+  function press(type, at) {
+    const s = session;
+    const res = rules.play(s.kept, s.run, type, at);
+    s.kept = res.kept;
+    s.run = res.run;
+    return res.closed;
+  }
+
   async function togglePause() {
     const s = session;
-    const now = Date.now();
-    const run = s.run;
-    if (run.pausedAt == null) run.pausedAt = now;
-    else { run.pausedSeconds += secs(now - run.pausedAt); run.pausedAt = null; }
-    await save([runChange(run)]);
+    press(s.run.pausedAt == null ? 'pause' : 'resume', Date.now());
+    await save([runChange(s.run)]);
     renderRun();
   }
 
   async function addTime() {
     const s = session;
-    s.run.extraSeconds += 120;
+    press('add', Date.now());
     await save([runChange(s.run)]);
     renderRun();
   }
 
   async function closeStep(skipped) {
     const s = session;
-    const { cur, run, now } = nowCurrent();
-    const changes = [{
-      table: 'step_runs', id: run.id + ':' + cur.id, updatedAt: now, deviceId: DEVICE, deleted: false,
-      data: { id: run.id + ':' + cur.id, runId: run.id, stepId: cur.id, plannedSeconds: cur.planned, extraSeconds: run.extraSeconds,
-        actualSeconds: active({ now, stepStartedAt: run.stepStartedAt, pausedSeconds: run.pausedSeconds, pausedAt: run.pausedAt }), skipped, at: now },
-    }];
+    const { cur, now } = nowCurrent();
+    const closed = press(skipped ? 'skip' : 'done', now);
+    const run = s.run;
+    const changes = [{ table: 'step_runs', id: closed.id, updatedAt: now, deviceId: DEVICE, deleted: false, data: closed }];
     fire(cur, 'end');
     s.i++;
     const finished = s.i >= s.kept.length;
-    if (finished) {
-      run.finishedAt = now;
-      run.currentStepId = null;
-    } else {
-      run.currentStepId = s.kept[s.i].id;
-      run.stepStartedAt = now;
-      run.extraSeconds = 0;
-      run.pausedSeconds = 0;
-      run.pausedAt = null;
-      fire(s.kept[s.i], 'start');
-    }
+    if (!finished) fire(s.kept[s.i], 'start');
     changes.push(runChange(run));
     if (finished && s.routine.taskId) {
       changes.push({ table: 'completions', id: run.id + ':' + s.routine.id, updatedAt: now, deviceId: DEVICE, deleted: false,
@@ -462,11 +490,12 @@
       .then(res => {
         const kept = res.steps.filter(p => !p.dropped).map(p => {
           const s = session.byId[p.id];
-          return { id: s.id, planned: p.seconds, name: s.name, emoji: s.emoji, optional: !!s.optional, actions: s.actions || [] };
+          return playStep(s, p);
         });
-        session.kept = kept;
+        session.kept = rules.order(kept, run.laterIds);
         session.run = Object.assign({}, run);
-        session.i = Math.max(0, kept.findIndex(k => k.id === run.currentStepId));
+        if (!session.kept.some(k => k.id === run.currentStepId)) session.run.currentStepId = session.kept[0].id; // its step was deleted
+        session.i = Math.max(0, session.kept.findIndex(k => k.id === run.currentStepId));
         showRun();
       })
       .catch(() => showError(entry));

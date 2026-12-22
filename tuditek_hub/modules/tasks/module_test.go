@@ -76,6 +76,34 @@ func TestTaskCompleteAddsOnceAndIgnoresRepeat(t *testing.T) {
 	}
 }
 
+// contract/tasks rule 6: a tick adds a completions row and never writes the task, so the BCP0h fields stay.
+func TestTaskCompleteLeavesTheTaskAlone(t *testing.T) {
+	s, d, _ := fixture(t)
+	gym := `{"id":"gym","title":"Gym","recurrence":"times:3","priority":1,"listId":"l1","parentId":"vit","order":2}`
+	if _, err := s.Add([]store.Change{{Table: "tasks", ID: "gym", UpdatedAt: 2, DeviceID: "phone", Data: json.RawMessage(gym)}}); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := d.Submit("k1", "task.complete", json.RawMessage(`{"id":"r1:s1:gym","taskId":"gym"}`), now(), "phone"); st != "done" {
+		t.Fatalf("tick: %s", st)
+	}
+	if added, err := s.Seen("completions", "r1:s1:gym", 0); err != nil || !added {
+		t.Fatalf("the tick was not stored: %v %v", added, err)
+	}
+	cs, _, err := s.Since(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []string
+	for _, c := range cs {
+		if c.Table == "tasks" && c.ID == "gym" {
+			rows = append(rows, string(c.Data))
+		}
+	}
+	if len(rows) != 1 || rows[0] != gym {
+		t.Fatalf("after the tick the task is %q, want only the row as sent", rows)
+	}
+}
+
 func TestWatchRunsEndActionsOnlyWhenAccepted(t *testing.T) {
 	s, d, runs := fixture(t)
 	ms := strconv.FormatInt(now(), 10)

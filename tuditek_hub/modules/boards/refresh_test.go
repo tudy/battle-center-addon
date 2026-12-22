@@ -18,6 +18,9 @@ func init() {
 	reg.Register(reg.Script{Slug: "t-ok", Hosts: []string{}, Refresh: func(_ context.Context, in reg.Input) (reg.Output, error) {
 		return reg.Output{Complete: true, Rows: []reg.OutputRow{{Key: "a", Cells: map[string]any{"Name": "Alpha"}}}}, nil
 	}})
+	reg.Register(reg.Script{Slug: "t-gone", Hosts: []string{}, Refresh: func(context.Context, reg.Input) (reg.Output, error) {
+		return reg.Output{Complete: true}, nil
+	}})
 	reg.Register(reg.Script{Slug: "t-bad", Hosts: []string{}, Refresh: func(context.Context, reg.Input) (reg.Output, error) {
 		return reg.Output{}, errors.New("fetch https://api.example.test/x?token=s3cret failed\nsecond line")
 	}})
@@ -151,4 +154,28 @@ func TestOpeningADueBoardStartsARun(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	t.Fatal("opening a due board did not start its run within 10 s")
+}
+
+// A run that only removes a row still moves its board's updatedAt: the delete names its board.
+func TestRemovedRowNamesItsBoard(t *testing.T) {
+	_, s := newHub(t)
+	id := makeBoard(t, s, "gone", "data", "t-gone")
+	key := "k"
+	c, err := change("board_rows", "r1", rowRec{Row: Row{ID: "r1", Source: "refresh", Key: &key}, BoardID: id, Owner: householdOwner})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.UpdatedAt = 1
+	if _, err := s.Add([]store.Change{c}); err != nil {
+		t.Fatal(err)
+	}
+	if err := runBoard(s, nil, id, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	cs, _ := s.Latest("board_rows")
+	sn := snap{changed: map[string]int64{}}
+	sn.touch(cs[0])
+	if !cs[0].Deleted || sn.changed[id] != cs[0].UpdatedAt {
+		t.Fatalf("the removed row does not name its board: %+v", cs[0])
+	}
 }
