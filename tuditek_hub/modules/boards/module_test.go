@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tudy/tuditek-hub/core/store"
 	"github.com/tudy/tuditek-hub/core/sync"
@@ -117,5 +119,80 @@ func TestPrivateBoardIsNotSeenByAnotherPerson(t *testing.T) {
 	sn, err = read(s, sync.Viewer{Person: "p1"})
 	if err != nil || len(sn.boards) != 1 {
 		t.Fatalf("p1 sees %d boards (err %v), want its own one", len(sn.boards), err)
+	}
+}
+
+// listUpdatedAt is updatedAt of each board in the list answer, by board id.
+func listUpdatedAt(t *testing.T, mux http.Handler) map[string]int64 {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/v1/boards", nil))
+	var list []struct {
+		Board     boardRec `json:"board"`
+		UpdatedAt int64    `json:"updatedAt"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatalf("%v: %s", err, rec.Body)
+	}
+	out := map[string]int64{}
+	for _, x := range list {
+		out[x.Board.ID] = x.UpdatedAt
+	}
+	return out
+}
+
+func TestListSaysWhenADataBoardLastChanged(t *testing.T) {
+	mux, s := newHub(t)
+	add := func(tbl, id string, at int64, deleted bool, data string) {
+		t.Helper()
+		if _, err := s.Add([]store.Change{{Table: tbl, ID: id, UpdatedAt: at, DeviceID: "t", Deleted: deleted,
+			Data: json.RawMessage(data)}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(step string, a, b int64) {
+		t.Helper()
+		if got := listUpdatedAt(t, mux); got["a"] != a || got["b"] != b {
+			t.Fatalf("%s: updatedAt = %v, want a=%d b=%d", step, got, a, b)
+		}
+	}
+	add("boards", "a", 100, false, `{"id":"a","name":"A","slug":"a","kind":"data","owner":"household"}`)
+	add("boards", "b", 150, false, `{"id":"b","name":"B","slug":"b","kind":"data","owner":"household"}`)
+	want("new boards", 100, 150)
+	add("board_rows", "r1", 200, false, `{"id":"r1","boardId":"a","cells":{},"owner":"household"}`)
+	add("board_rows", "r2", 180, false, `{"id":"r2","boardId":"a","cells":{},"owner":"household"}`)
+	want("rows added", 200, 150)
+	add("board_columns", "c1", 250, false, `{"id":"c1","boardId":"a","name":"X","type":"text","owner":"household"}`)
+	want("column added", 250, 150)
+	add("board_rows", "r1", 300, true, `{"id":"r1","boardId":"a","cells":{},"owner":"household"}`)
+	want("row deleted", 300, 150)
+	add("boards", "a", 400, false, `{"id":"a","name":"A2","slug":"a","kind":"data","owner":"household"}`)
+	want("renamed", 400, 150)
+}
+
+func TestListGivesAPageBoardItsPageFilesDate(t *testing.T) {
+	mux, s := newHub(t)
+	dir := t.TempDir()
+	t.Setenv("HUB_PAGES_DIR", dir)
+	if _, err := s.Add([]store.Change{{Table: "boards", ID: "p", UpdatedAt: 100, DeviceID: "t",
+		Data: json.RawMessage(`{"id":"p","name":"P","slug":"wishlist-page","kind":"page","owner":"household"}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := listUpdatedAt(t, mux)["p"]; got != 100 {
+		t.Fatalf("a page with no file date: updatedAt = %d, want the board's change 100", got)
+	}
+	file := filepath.Join(dir, "wishlist-page", "page.html")
+	saved := time.UnixMilli(1_700_000_000_000)
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(file, saved, saved); err != nil {
+		t.Fatal(err)
+	}
+	if got := listUpdatedAt(t, mux)["p"]; got != saved.UnixMilli() {
+		t.Fatalf("updatedAt = %d, want the page file's date %d", got, saved.UnixMilli())
 	}
 }

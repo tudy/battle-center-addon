@@ -5,6 +5,7 @@ package routines
 import (
 	"encoding/json"
 	"math"
+	"slices"
 	"sort"
 )
 
@@ -40,6 +41,8 @@ type Step struct {
 	Kind   string   `json:"kind,omitempty"`
 	Items  []string `json:"items,omitempty"`
 	Breath *Breath  `json:"breath,omitempty"`
+	Auto   bool     `json:"auto,omitempty"` // move on at zero (rule 2)
+	Say    bool     `json:"say,omitempty"`  // the player reads the name aloud
 }
 
 // Action is one entry of a step's actions. Args stays raw because the kind decides its shape.
@@ -74,6 +77,8 @@ type Run struct {
 	PausedAt         *int64  `json:"pausedAt"`
 	PausedSeconds    int     `json:"pausedSeconds"`
 	ExtraSeconds     int     `json:"extraSeconds"`
+	// LaterIDs are the steps put off with later, in the order they will be done (rule 7).
+	LaterIDs jsonList[string] `json:"laterIds,omitempty"`
 }
 
 // StepRun is one row of the step_runs table.
@@ -112,6 +117,7 @@ type PlayResult struct {
 	StepRuns      []StepRun `json:"stepRuns"`
 	FinishedAt    *int64    `json:"finishedAt"`
 	CurrentStepID *string   `json:"currentStepId"`
+	LaterIDs      []string  `json:"laterIds,omitempty"`
 }
 
 // secondsBetween is whole seconds from one epoch-ms time to another, truncated toward zero.
@@ -175,23 +181,25 @@ func ETA(now int64, remainingSeconds, restSeconds int) int64 {
 	return now + int64(max(remainingSeconds, 0)+restSeconds)*1000
 }
 
+// Order is rule 7: the run's order, kept steps in step order with those in laterIDs moved to the end, in that order.
+func Order(steps []Step, laterIDs []string) []Step {
+	out := slices.Clone(steps)
+	seen := map[string]bool{}
+	for _, id := range laterIDs {
+		i := indexOfStep(out, &id)
+		if i < 0 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		st := out[i]
+		out = append(slices.Delete(out, i, i+1), st)
+	}
+	return out
+}
+
 // Play is rule 4: replays events over steps (in play order) from nothing started.
 // Each StepRun id is "r:" + stepId, as the cases expect; the caller sets the real runId:stepId.
 func Play(steps []Step, events []Event) PlayResult {
-	res, _ := play(steps, events)
-	return res
-}
-
-// playState is the current step's clock after the events: what a run row keeps between presses.
-type playState struct {
-	stepStartedAt int64
-	paused        int
-	pausedAt      *int64
-	extra         int
-}
-
-// play is Play, also returning the current step's clock.
-func play(steps []Step, events []Event) (PlayResult, playState) {
 	res := PlayResult{StepRuns: []StepRun{}}
 	cur := -1 // index of the current step; -1 before start and after the last step
 	var started int64
@@ -245,12 +253,19 @@ func play(steps []Step, events []Event) (PlayResult, playState) {
 			if cur >= 0 {
 				closeStep(e.At, true)
 			}
+		case "later":
+			if cur >= 0 && cur < len(steps)-1 {
+				id := steps[cur].ID
+				res.LaterIDs = append(slices.DeleteFunc(res.LaterIDs, func(x string) bool { return x == id }), id)
+				steps = Order(steps, []string{id}) // the next step is now at cur
+				started, paused, extra, pausedAt = e.At, 0, 0, nil
+			}
 		}
 	}
 	if cur >= 0 {
 		res.CurrentStepID = &steps[cur].ID
 	}
-	return res, playState{stepStartedAt: started, paused: paused, pausedAt: pausedAt, extra: extra}
+	return res
 }
 
 // Learn is rule 5: a suggested step length from the last five runs not skipped, or nil.
@@ -291,6 +306,10 @@ func (l *jsonList[T]) UnmarshalJSON(b []byte) error {
 	var text string
 	if json.Unmarshal(b, &text) == nil {
 		b = []byte(text)
+	}
+	if len(b) == 0 { // JSON null, or an empty text
+		*l = nil
+		return nil
 	}
 	return json.Unmarshal(b, (*[]T)(l))
 }

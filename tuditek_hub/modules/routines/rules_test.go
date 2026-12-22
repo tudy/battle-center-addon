@@ -41,11 +41,18 @@ type cases struct {
 		Expect           int64  `json:"expect"`
 	} `json:"eta"`
 	Play []struct {
-		Name   string     `json:"name"`
-		Steps  []Step     `json:"steps"`
-		Events []Event    `json:"events"`
-		Expect PlayResult `json:"expect"`
+		Name      string     `json:"name"`
+		Steps     []Step     `json:"steps"`
+		Available *int       `json:"available"` // set: play what Fit keeps
+		Events    []Event    `json:"events"`
+		Expect    PlayResult `json:"expect"`
 	} `json:"play"`
+	Order []struct {
+		Name     string   `json:"name"`
+		Steps    []Step   `json:"steps"`
+		LaterIDs []string `json:"laterIds"`
+		Expect   []string `json:"expect"`
+	} `json:"order"`
 	Learn []struct {
 		Name    string    `json:"name"`
 		Planned int       `json:"planned"`
@@ -105,8 +112,23 @@ func TestRulesPassSharedCases(t *testing.T) {
 	}
 	for _, k := range c.Play {
 		t.Run("play/"+k.Name, func(t *testing.T) {
-			if got := Play(k.Steps, k.Events); !reflect.DeepEqual(got, k.Expect) {
+			steps := k.Steps
+			if k.Available != nil {
+				steps = keptPlan(snapshot{steps: k.Steps}, &Run{AvailableSeconds: k.Available})
+			}
+			if got := Play(steps, k.Events); !reflect.DeepEqual(got, k.Expect) {
 				t.Errorf("got %+v, want %+v", got, k.Expect)
+			}
+		})
+	}
+	for _, k := range c.Order {
+		t.Run("order/"+k.Name, func(t *testing.T) {
+			got := []string{}
+			for _, st := range Order(k.Steps, k.LaterIDs) {
+				got = append(got, st.ID)
+			}
+			if !reflect.DeepEqual(got, k.Expect) {
+				t.Errorf("got %v, want %v", got, k.Expect)
 			}
 		})
 	}

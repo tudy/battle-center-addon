@@ -41,7 +41,6 @@ import (
 	"github.com/tudy/tuditek-hub/modules/share"
 	"github.com/tudy/tuditek-hub/modules/tasks"
 	"github.com/tudy/tuditek-hub/modules/triggers"
-	"github.com/tudy/tuditek-hub/modules/watch"
 )
 
 const (
@@ -210,10 +209,9 @@ func wire(bg *background, c cfg, s *store.Store, reg, act *actions.Registry, dev
 	if m != nil {
 		m.Subscribe(routines.NewTriggers(s, door, fd, m.TimeZone).Line) // UX3b: get home, leave, sunset and device changes start routines
 	}
-	watch.Routes(mux, s, door, fd, house)   // WT2: the watch snapshot and presses, behind the device-key door
 	boards.Routes(mux, s, devices, dir, fd) // stage 2b boards calls and refresh runs, behind the device-key door
 	// SR1 one search box, behind the device-key door
-	search.Routes(mux, search.New(s, fd, append(search.CoreSources(), boards.SearchSource())...), searchWho(devices, dir))
+	search.Routes(mux, search.New(s, fd, append(search.CoreSources(), boards.SearchSource(), inbox.SearchSource(key))...), searchWho(devices, dir))
 	src := sources.New(s, fd) // PC cards and desk actions (PM0)
 	src.Caller = keyName(devices)
 	src.Register(reg, cardReg)

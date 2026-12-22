@@ -81,9 +81,9 @@ func prepareAll(items []Doc) []entry {
 }
 
 func prepare(d Doc) entry {
-	e := entry{d: d, norm: normalize(d.Title), title: tokens(d.Title)}
+	e := entry{d: d, norm: normalize(d.Title), title: words(d.Title)}
 	for _, v := range d.Fields {
-		e.others = append(e.others, tokens(v)...)
+		e.others = append(e.others, words(v)...)
 	}
 	return e
 }
@@ -100,7 +100,8 @@ func rank(es []entry, q string, v Viewer) []Group {
 	}
 	var out []Group
 	for _, g := range Groups {
-		if g == "inbox" && (v.House || !contains(v.Include, "inbox")) {
+		// Messages are only ever their owner's: the household token and a House device have no person, so they get none.
+		if g == "inbox" && (v.House || v.Viewer == "" || !contains(v.Include, "inbox")) {
 			continue
 		}
 		type scored struct {
@@ -166,7 +167,8 @@ func visible(d Doc, v Viewer) bool {
 	return v.All || people.Visible(v.Viewer, v.House, v.Unlocked, people.Item{Owner: d.Owner, Shared: d.Shared})
 }
 
-// snippet is the first field, in key order, with a word that matches; cut to 120 characters. Empty when only the title matched.
+// snippet is the first field, in key order, with a word that matches; cut to 120 characters around that word. Empty
+// when only the title matched.
 func snippet(d Doc, qt []string) string {
 	keys := make([]string, 0, len(d.Fields))
 	for k := range d.Fields {
@@ -174,15 +176,37 @@ func snippet(d Doc, qt []string) string {
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		if v := d.Fields[k]; anyMatch(tokens(v), qt) {
-			r := []rune(v)
-			if len(r) > snipLength {
-				r = r[:snipLength]
-			}
-			return string(r)
+		if v := d.Fields[k]; anyMatch(words(v), qt) {
+			return around(v, qt)
 		}
 	}
 	return ""
+}
+
+// around cuts v to snipLength characters, moved along only when the first match would fall outside the start.
+func around(v string, qt []string) string {
+	r := []rune(v)
+	if len(r) <= snipLength {
+		return v
+	}
+	from := 0
+	for i := 0; i < len(r); i++ {
+		if !inWord(r[i]) {
+			continue
+		}
+		end := i
+		for end < len(r) && inWord(r[end]) {
+			end++
+		}
+		if anyMatch(words(string(r[i:end])), qt) {
+			if end > snipLength {
+				from = min(max(i-snipLength/3, 0), len(r)-snipLength)
+			}
+			break
+		}
+		i = end
+	}
+	return string(r[from : from+snipLength])
 }
 
 // normalize is rule 1: accents folded, lower case, white space collapsed and trimmed.
@@ -222,11 +246,20 @@ func tokens(q string) []string {
 	if r := []rune(q); len(r) > maxQuery {
 		q = string(r[:maxQuery])
 	}
-	parts := strings.FieldsFunc(normalize(q), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) })
+	parts := words(q)
 	if len(parts) > maxTokens {
 		parts = parts[:maxTokens]
 	}
 	return parts
+}
+
+// words is every word of an item's text: rule 2's limits are for what is typed, never for what is searched.
+func words(s string) []string {
+	return strings.FieldsFunc(normalize(s), func(r rune) bool { return !inWord(r) })
+}
+
+func inWord(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.Is(unicode.Mn, r)
 }
 
 func anyPrefix(words []string, t string) bool {

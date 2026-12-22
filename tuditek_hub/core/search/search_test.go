@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -93,5 +94,29 @@ func TestTenThousandItemsUnder200ms(t *testing.T) {
 	}
 	if len(groups) == 0 {
 		t.Fatal("no answer for a query that matches")
+	}
+}
+
+// TestSnippetShowsTheMatch: a long text is cut around the word that matched, so the reader sees why it was found.
+func TestSnippetShowsTheMatch(t *testing.T) {
+	long := strings.Repeat("filler words ", 30) + "café zamboni " + strings.Repeat("more words ", 30)
+	for _, q := range []string{"zambo", "cafe", "filler", "more"} {
+		got := Rank([]Doc{{ID: "m", Group: "notes", Fields: map[string]string{"text": long}, Shared: true}}, q, Viewer{Viewer: "tudy"})
+		if len(got) != 1 {
+			t.Fatalf("%s: not found", q)
+		}
+		s := got[0].Hits[0].Snippet
+		if len([]rune(s)) != snipLength || !strings.Contains(normalize(s), q) {
+			t.Errorf("%s: snippet %q", q, s)
+		}
+	}
+}
+
+// TestMessagesNeedAPerson: the household token sees every other item, never a message.
+func TestMessagesNeedAPerson(t *testing.T) {
+	items := []Doc{{ID: "m", Group: "inbox", Title: "Dentist", Owner: "tudy"}, {ID: "t", Group: "tasks", Title: "Dentist", Owner: "tudy"}}
+	got := Rank(items, "dentist", Viewer{All: true, Include: []string{"inbox"}})
+	if len(got) != 1 || got[0].Group != "tasks" {
+		t.Fatalf("want the task only, got %+v", got)
 	}
 }

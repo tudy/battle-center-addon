@@ -159,7 +159,7 @@ func currentRun(sn snapshot, now int64) *Run {
 	return run
 }
 
-// keptPlan is a run's plan: its routine's steps in order, optional ones Fit dropped, each with its planned seconds.
+// keptPlan is a run's plan in the run's order (rule 7): its routine's steps, optional ones Fit dropped, each with its planned seconds.
 // The plan is Fit again from the run's available seconds (or its leave-by time, from the start).
 func keptPlan(sn snapshot, run *Run) []Step {
 	steps := sn.stepsFor(run.RoutineID)
@@ -180,7 +180,7 @@ func keptPlan(sn snapshot, run *Run) []Step {
 			kept = append(kept, st)
 		}
 	}
-	return kept
+	return Order(kept, run.LaterIDs)
 }
 
 // indexOfStep is the index of the step with id in steps, or -1 (also for a nil id).

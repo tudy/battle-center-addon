@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	reg "github.com/tudy/tuditek-hub/boards"
 	"github.com/tudy/tuditek-hub/core/auth"
 	"github.com/tudy/tuditek-hub/core/feed"
 	"github.com/tudy/tuditek-hub/core/people"
@@ -72,16 +73,42 @@ type snap struct {
 	cols     []colRec
 	rows     []rowRec
 	statuses map[string]Status
+	changed  map[string]int64 // board id → its newest change, epoch ms: the board, its columns and rows, deletes too
 }
 
-// live returns the newest, non-deleted rows of tbl that v may see.
-func live[T any](s *store.Store, tbl string, v sync.Viewer) ([]T, error) {
+// touch notes the change c for its board: a boards row by its own id, any other row by the boardId it carries.
+func (sn snap) touch(c store.Change) {
+	id := c.ID
+	if c.Table != "boards" {
+		var d struct {
+			BoardID string `json:"boardId"`
+		}
+		_ = json.Unmarshal(c.Data, &d) // a delete with no data names no board, so it counts for none
+		id = d.BoardID
+	}
+	sn.changed[id] = max(sn.changed[id], c.UpdatedAt)
+}
+
+// updatedAt is when board b last changed: a page board by its page file's date, any other by its newest change.
+// A page built into the hub has no file date, so it falls back to the newest change.
+func (sn snap) updatedAt(b boardRec) int64 {
+	if b.Kind == "page" {
+		if t, ok := reg.PageDate(b.Slug); ok {
+			return t.UnixMilli()
+		}
+	}
+	return sn.changed[b.ID]
+}
+
+// live returns the newest, non-deleted rows of tbl that v may see, and hands each change v may see to touch.
+func live[T any](s *store.Store, tbl string, v sync.Viewer, touch func(store.Change)) ([]T, error) {
 	cs, err := s.Latest(tbl)
 	if err != nil {
 		return nil, err
 	}
 	out := []T{}
 	for _, c := range sync.VisibleChanges(v, cs) {
+		touch(c)
 		if c.Deleted {
 			continue
 		}
@@ -95,15 +122,15 @@ func live[T any](s *store.Store, tbl string, v sync.Viewer) ([]T, error) {
 }
 
 func read(s *store.Store, v sync.Viewer) (snap, error) {
-	var sn snap
+	sn := snap{changed: map[string]int64{}}
 	var err error
-	if sn.boards, err = live[boardRec](s, "boards", v); err != nil {
+	if sn.boards, err = live[boardRec](s, "boards", v, sn.touch); err != nil {
 		return sn, err
 	}
-	if sn.cols, err = live[colRec](s, "board_columns", v); err != nil {
+	if sn.cols, err = live[colRec](s, "board_columns", v, sn.touch); err != nil {
 		return sn, err
 	}
-	if sn.rows, err = live[rowRec](s, "board_rows", v); err != nil {
+	if sn.rows, err = live[rowRec](s, "board_rows", v, sn.touch); err != nil {
 		return sn, err
 	}
 	// Status has no owner: it is shown for the boards this viewer sees, nothing else.
@@ -112,7 +139,7 @@ func read(s *store.Store, v sync.Viewer) (snap, error) {
 	for _, b := range sn.boards {
 		visible[b.ID] = true
 	}
-	st, err := live[statusRec](s, "board_status", sync.Viewer{Household: true})
+	st, err := live[statusRec](s, "board_status", sync.Viewer{Household: true}, func(store.Change) {})
 	if err != nil {
 		return sn, err
 	}
@@ -273,7 +300,7 @@ func Routes(mux *http.ServeMux, s *store.Store, devices *auth.Devices, dir *peop
 		now := time.Now().UnixMilli()
 		for _, b := range sn.boards {
 			out = append(out, map[string]any{"board": b, "columns": sn.columnsOf(b.ID),
-				"rowCount": len(sn.rowsOf(b.ID)), "state": sn.state(b, now)})
+				"rowCount": len(sn.rowsOf(b.ID)), "state": sn.state(b, now), "updatedAt": sn.updatedAt(b)})
 		}
 		reply(w, out, nil)
 	})
