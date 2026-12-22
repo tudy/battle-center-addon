@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/tudy/tuditek-hub/core/people"
 	"github.com/tudy/tuditek-hub/core/store"
 	"github.com/tudy/tuditek-hub/core/sync"
 	"github.com/tudy/tuditek-hub/modules/share"
@@ -19,7 +20,7 @@ func ShareRowAdder(s *store.Store) share.RowAdder {
 		}
 		var b *boardRec
 		for i := range sn.boards {
-			if sn.boards[i].Owner == owner && sn.boards[i].Slug == slug {
+			if (sn.boards[i].Owner == owner || people.Unowned(sn.boards[i].Owner)) && sn.boards[i].Slug == slug {
 				b = &sn.boards[i]
 				break
 			}

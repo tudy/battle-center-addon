@@ -76,7 +76,7 @@ func Routes(mux *http.ServeMux, s *store.Store, token, haURL string, devices *au
 		key, _ := strings.CutPrefix(header, "Bearer ")
 		if id, ok := whoDevice(devices, key); ok && dir != nil {
 			if p, ok := dir.ByDevice(id); ok {
-				return Viewer{Person: p.ID}
+				return Viewer{Person: p.ID, Sole: dir.Sole()}
 			}
 		}
 		return Viewer{Household: true}

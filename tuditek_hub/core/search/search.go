@@ -42,6 +42,7 @@ type Viewer struct {
 	All      bool     `json:"all,omitempty"`
 	House    bool     `json:"house,omitempty"`
 	Unlocked bool     `json:"unlocked,omitempty"`
+	Sole     bool     `json:"sole,omitempty"` // the home's only person: rows with no person are theirs too
 	Include  []string `json:"include,omitempty"`
 	Limit    int      `json:"limit,omitempty"`
 }
@@ -163,6 +164,9 @@ func score(e *entry, qt []string, nq string) int {
 func visible(d Doc, v Viewer) bool {
 	if d.Deleted {
 		return false
+	}
+	if v.Sole && people.Unowned(d.Owner) {
+		d.Owner = v.Viewer
 	}
 	return v.All || people.Visible(v.Viewer, v.House, v.Unlocked, people.Item{Owner: d.Owner, Shared: d.Shared})
 }

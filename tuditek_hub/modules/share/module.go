@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tudy/tuditek-hub/core/people"
 	"github.com/tudy/tuditek-hub/core/store"
 )
 
@@ -47,6 +48,12 @@ var shaRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
 type Caller struct {
 	Person string
 	Device string
+	Sole   bool // Person is the home's only person, so rows with no person are theirs too (people.Unowned)
+}
+
+// owns says whether a row with this owner is the caller's.
+func (c Caller) owns(owner string) bool {
+	return owner == ownerOf(c) || c.Sole && people.Unowned(owner)
 }
 
 // Who returns the caller of a request.
@@ -431,7 +438,7 @@ func (a *api) boardNames(owner string) []string {
 	}
 	var names []string
 	for _, b := range bs {
-		if b.V.Owner == owner || b.V.Owner == householdOwner {
+		if b.V.Owner == owner || people.Unowned(b.V.Owner) {
 			names = append(names, strings.ToLower(b.V.Name))
 		}
 	}
@@ -439,7 +446,7 @@ func (a *api) boardNames(owner string) []string {
 }
 
 func (a *api) list(w http.ResponseWriter, r *http.Request) {
-	owner := ownerOf(a.who(r))
+	c := a.who(r)
 	status := r.URL.Query().Get("status")
 	if status == "" {
 		status = "waiting"
@@ -451,7 +458,7 @@ func (a *api) list(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []Share{}
 	for _, x := range rs {
-		if x.V.Owner == owner && x.V.Status == status {
+		if c.owns(x.V.Owner) && x.V.Status == status {
 			out = append(out, x.V)
 		}
 	}
@@ -467,11 +474,11 @@ type fileReq struct {
 }
 
 func (a *api) fileShare(w http.ResponseWriter, r *http.Request) {
-	owner := ownerOf(a.who(r))
+	c := a.who(r)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	cur, ok, err := find[Share](a.s, tblShares, r.PathValue("id"))
-	if err != nil || !ok || cur.V.Owner != owner {
+	if err != nil || !ok || !c.owns(cur.V.Owner) {
 		if err != nil {
 			writeErr(w, err)
 			return
@@ -492,7 +499,7 @@ func (a *api) fileShare(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	filed, err := a.file(owner, cur.V, req)
+	filed, err := a.file(ownerOf(c), cur.V, req)
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -546,11 +553,11 @@ func (a *api) file(owner string, sh Share, req fileReq) (FiledAs, error) {
 }
 
 func (a *api) dismiss(w http.ResponseWriter, r *http.Request) {
-	owner := ownerOf(a.who(r))
+	c := a.who(r)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	cur, ok, err := find[Share](a.s, tblShares, r.PathValue("id"))
-	if err != nil || !ok || cur.V.Owner != owner {
+	if err != nil || !ok || !c.owns(cur.V.Owner) {
 		if err != nil {
 			writeErr(w, err)
 			return
@@ -574,14 +581,14 @@ func (a *api) dismiss(w http.ResponseWriter, r *http.Request) {
 
 // getFile serves a file to its owner only: attachment unless it is a PNG, JPEG, WebP or GIF, sniffed from its bytes.
 func (a *api) getFile(w http.ResponseWriter, r *http.Request) {
-	owner := ownerOf(a.who(r))
+	c := a.who(r)
 	sha := r.PathValue("sha256")
 	if !shaRe.MatchString(sha) {
 		http.NotFound(w, r)
 		return
 	}
 	ref := "sha256:" + sha
-	name, owned, err := a.ownedName(owner, ref)
+	name, owned, err := a.ownedName(c, ref)
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -622,14 +629,14 @@ func (a *api) getFile(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.Copy(w, f)
 }
 
-// ownedName says whether the owner has a share or note that holds this file, and the share's file name.
-func (a *api) ownedName(owner, ref string) (string, bool, error) {
+// ownedName says whether the caller has a share or note that holds this file, and the share's file name.
+func (a *api) ownedName(c Caller, ref string) (string, bool, error) {
 	shs, err := live[Share](a.s, tblShares)
 	if err != nil {
 		return "", false, err
 	}
 	for _, x := range shs {
-		if x.V.Owner == owner && x.V.FileRef != nil && *x.V.FileRef == ref {
+		if c.owns(x.V.Owner) && x.V.FileRef != nil && *x.V.FileRef == ref {
 			name := ""
 			if x.V.FileName != nil {
 				name = *x.V.FileName
@@ -642,7 +649,7 @@ func (a *api) ownedName(owner, ref string) (string, bool, error) {
 		return "", false, err
 	}
 	for _, x := range ns {
-		if x.V.Owner == owner && x.V.FileRef != nil && *x.V.FileRef == ref {
+		if c.owns(x.V.Owner) && x.V.FileRef != nil && *x.V.FileRef == ref {
 			return "", true, nil
 		}
 	}

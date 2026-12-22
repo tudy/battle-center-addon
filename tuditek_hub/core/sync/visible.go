@@ -20,6 +20,7 @@ type Viewer struct {
 	Person    string // the person whose device key signed the request
 	House     bool   // a House screen (tablet, TV)
 	Unlocked  bool   // the House PIN has unlocked this screen
+	Sole      bool   // Person is the home's only person, so rows with no person are theirs too (people.Unowned)
 }
 
 // owner is what a row sent by v gets when it has no owner of its own.
@@ -49,11 +50,15 @@ func itemOf(data json.RawMessage) people.Item {
 }
 
 func (v Viewer) sees(data json.RawMessage) bool {
-	return v.Household || people.Visible(v.Person, v.House, v.Unlocked, itemOf(data))
+	it := itemOf(data)
+	if v.Sole && people.Unowned(it.Owner) {
+		it.Owner = v.Person
+	}
+	return v.Household || people.Visible(v.Person, v.House, v.Unlocked, it)
 }
 
 // VisibleChanges keeps the changes v may see, in their original order.
-// shortcut: a deleted row carries no owner once its data is gone, so a person sees a shared item's delete only if the row kept its owner, upgrade: keep the owner on tombstones.
+// shortcut: a deleted row carries no owner once its data is gone, so with two people or more a person sees a shared item's delete only if the row kept its owner, upgrade: keep the owner on tombstones.
 func VisibleChanges(v Viewer, cs []store.Change) []store.Change {
 	out := []store.Change{}
 	for _, c := range cs {
