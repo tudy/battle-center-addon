@@ -246,7 +246,7 @@ func searchWho(devices *auth.Devices, dir *people.Directory) func(*http.Request)
 	return func(r *http.Request) search.Viewer {
 		if id, ok := devices.Who(auth.Bearer(r)); ok {
 			if p, ok := dir.ByDevice(id); ok { // a key with no person is the owner's own device (SC1)
-				return search.Viewer{Viewer: p.ID}
+				return search.Viewer{Viewer: p.ID, Sole: dir.Sole()}
 			}
 		}
 		return search.Viewer{All: true}
@@ -273,7 +273,7 @@ func shareWho(devices *auth.Devices, dir *people.Directory) share.Who {
 			return share.Caller{}
 		}
 		p, _ := dir.ByDevice(id)
-		return share.Caller{Person: p.ID, Device: id}
+		return share.Caller{Person: p.ID, Device: id, Sole: p.ID != "" && dir.Sole()}
 	}
 }
 

@@ -191,6 +191,17 @@ func (d *Directory) byDevice(deviceID string) (Person, bool) {
 	return Person{}, false
 }
 
+// Sole says the home has exactly one person, so a row nobody is named on can only be theirs (Unowned).
+func (d *Directory) Sole() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return len(d.f.People) == 1
+}
+
+// Unowned says owner names no person: a row the hub wrote itself (""), one sent by a device linked to nobody
+// ("household"), or one from before people existed ("tudy").
+func Unowned(owner string) bool { return owner == "" || owner == "household" || owner == "tudy" }
+
 // ByID returns the person with this id.
 func (d *Directory) ByID(id string) (Person, bool) {
 	d.mu.Lock()

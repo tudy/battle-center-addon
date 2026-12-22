@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/tudy/tuditek-hub/core/store"
 )
 
 // The journey: the wired hub answers its routes on 127.0.0.1 with a temp store; the key sits outside the data folder.
@@ -278,4 +280,66 @@ func TestOnPortAddsThisHubsPort(t *testing.T) {
 	if want := "http://home.lan:8096 https://hub.example.ts.net:8096 http://other:9000"; got != want {
 		t.Fatalf("onPort = %q, want %q", got, want)
 	}
+}
+
+// BCPB1: in a home with one person, that person's device keeps every row that names nobody (sent before it was linked,
+// sent by a device linked to nobody, or written by the hub itself). A second person ends that.
+func TestTheOnlyPersonKeepsRowsThatNameNobody(t *testing.T) {
+	data := t.TempDir()
+	h, err := newHub(t.Context(), cfg{
+		Token: "setup-token", DB: filepath.Join(data, "sync.db"), Devices: filepath.Join(data, "devices.json"),
+		People: filepath.Join(data, "people.json"), Backup: t.TempDir(), Key: filepath.Join(t.TempDir(), "hub.key"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { h.Close(); h.live.Close() })
+	call := func(method, path, bearer, body string) string {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.handler.ServeHTTP(rec, req)
+		if rec.Code >= 300 {
+			t.Fatalf("%s %s: %d %s", method, path, rec.Code, rec.Body)
+		}
+		return rec.Body.String()
+	}
+	phoneID, phone, err := h.devices.Enroll("phone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	call("POST", "/v1/changes", phone, `{"changes":[{"table":"tasks","id":"task-before","updatedAt":1,"deviceId":"p","data":{"id":"task-before","title":"Zinnia"}}]}`)
+	call("POST", "/v1/share", "setup-token", `{"kind":"text","text":"Zinnia seeds"}`)
+	if _, err := h.live.Add([]store.Change{{Table: "runs", ID: "run-by-hub", UpdatedAt: 2, DeviceID: "hub", Data: json.RawMessage(`{"id":"run-by-hub"}`)},
+		{Table: "tasks", ID: "task-of-a-stranger", UpdatedAt: 2, DeviceID: "p", Data: json.RawMessage(`{"id":"task-of-a-stranger","owner":"someone"}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	me, err := h.people.Enroll("Test person", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	call("PUT", "/v1/pair/devices/"+phoneID, "setup-token", `{"person":"`+me.ID+`"}`)
+
+	check := func(when string, want bool) {
+		changes := call("GET", "/v1/changes?since=0", phone, "")
+		for name, got := range map[string]bool{
+			"the task in the change log": strings.Contains(changes, "task-before"),
+			"the hub's own run":          strings.Contains(changes, "run-by-hub"),
+			"the task in the task list":  strings.Contains(call("GET", "/v1/tasks", phone, ""), "task-before"),
+			"the task in search":         strings.Contains(call("GET", "/v1/search?q=zinnia", phone, ""), "task-before"),
+			"the share":                  strings.Contains(call("GET", "/v1/share?status=waiting", phone, ""), "Zinnia seeds"),
+		} {
+			if got != want {
+				t.Errorf("%s: %s seen = %v, want %v", when, name, got, want)
+			}
+		}
+		if strings.Contains(changes, "task-of-a-stranger") {
+			t.Errorf("%s: a row that names somebody else is seen", when)
+		}
+	}
+	check("one person", true)
+	if _, err := h.people.Enroll("Someone else", ""); err != nil {
+		t.Fatal(err)
+	}
+	check("two people", false)
 }
