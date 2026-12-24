@@ -94,10 +94,9 @@
       const item = el('div', 'li' + (done ? ' done' : ''));
       if (check) {
         const tick = button('', () => run(() => setCheck(board, r, check, !done)), 'ghost');
-        tick.style.minHeight = '64px';
         tick.dataset.tick = r.id;
         tick.setAttribute('aria-label', (done ? 'Untick ' : 'Tick ') + (show(title, r.cells[title.id]) || 'row'));
-        const b = el('span', 'box' + (done ? ' on' : ''), done ? '✓' : '');
+        const b = el('span', 'box' + (done ? ' on' : ''), null);
         tick.append(b);
         item.append(tick);
       } else {
@@ -161,11 +160,15 @@
 
     const head = el('div', 'tools');
     head.append(backButton(), el('h2', null, board.name));
-    const seg = el('div', 'seg');
+    const seg = el('div', 'seg choices');
     seg.setAttribute('role', 'group');
     seg.setAttribute('aria-label', 'View');
     for (const [v, label] of [['table', 'Table'], ['list', 'List'], ['kanban', 'Kanban']]) {
-      const b = button(label, () => run(() => saveChanges([change('boards', board.id, { ...board, view: v })])));
+      const b = button(label, async () => {
+        const was = seg.querySelector('[aria-pressed=true]').getBoundingClientRect();
+        await run(() => saveChanges([change('boards', board.id, { ...board, view: v })]));
+        if (window.ttSlide) window.ttSlide(was, document.querySelector('.seg [aria-pressed=true]')); // the board was drawn again (nav.js)
+      });
       b.setAttribute('aria-pressed', String(st.view === v));
       if (v === 'kanban' && !kanbanCol) {
         b.disabled = true;

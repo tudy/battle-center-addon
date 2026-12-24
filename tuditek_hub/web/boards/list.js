@@ -17,7 +17,7 @@
     return n;
   };
   const button = (label, onClick, cls) => {
-    const b = el('button', cls, label);
+    const b = el('button', 'rn-btn' + (cls ? ' ' + cls : ''), label);
     b.type = 'button';
     b.addEventListener('click', onClick);
     return b;
@@ -151,7 +151,8 @@
         t.addEventListener('click', () => { location.hash = '#/b/' + board.id; });
         tiles.append(t);
       }
-      const add = button('+ New board', () => { location.hash = '#/new'; }, 'tile new');
+      const add = button('+ New board', () => { location.hash = '#/new'; });
+      add.className = 'tile new'; // a card, not a button
       tiles.append(add);
       wrap.append(tiles);
     }
@@ -170,7 +171,7 @@
     error.setAttribute('role', 'alert');
     const draw = () => {
       picks.replaceChildren(...Object.entries(TPL).map(([k, v]) => {
-        const b = el('button', 'tpl');
+        const b = el('button', 'tpl pick');
         b.type = 'button';
         b.setAttribute('aria-pressed', String(pick === k));
         b.append(el('b', null, v.name), el('small', null, v.hint));

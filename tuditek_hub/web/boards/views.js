@@ -36,7 +36,8 @@
       h.append(el('span', null, l.lane), el('span', 'count', String(l.rows.length)));
       sec.append(h);
       for (const r of l.rows) {
-        const card = button('', () => window.BK.openSheet(st.board, columns, r), 'card');
+        const card = button('', () => window.BK.openSheet(st.board, columns, r));
+        card.className = 'card';
         card.dataset.row = r.id;
         card.append(el('b', null, show(title, r.cells[title.id]) || '(no name)'));
         const line = sub.map(c => show(c, r.cells[c.id])).filter(Boolean).join(' · ');

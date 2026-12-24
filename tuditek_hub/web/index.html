@@ -7,33 +7,27 @@
 <link rel="stylesheet" href="/ronin/tokens.css">
 <link rel="stylesheet" href="/ronin/components.css">
 <link rel="stylesheet" href="/ronin/wordmark.css">
+<link rel="stylesheet" href="/shell.css">
+<script src="/ronin/embed.js"></script>
 <style>
-  [hidden]{display:none!important} /* the panels set display; the attribute must still hide them */
-  body{margin:0;min-height:100vh;background:var(--rn-void,#000);color:var(--rn-text);font-size:18px;line-height:1.45}
   main{max-width:720px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:20px}
-  h2.lane{font-size:18px;margin:0 0 8px;color:var(--rn-text-muted);font-weight:600}
-  .lanes{display:grid;gap:24px}
-  .card{padding:16px 20px;display:grid;gap:10px}
-  .card .rn-title{font-size:22px;margin:0}
-  .rn-label{font-size:14px}
+  @media (min-width:720px){main{margin:0;padding:24px 40px 48px}} /* starts at the left on every width, like Routines */
+  h2.lane{font-size:var(--fs);margin:0 0 8px;color:var(--rn-text-muted);font-weight:600}
+  .lanes{display:grid;gap:16px}
+  #lanes{gap:24px}
+  .card .rn-title{font-size:20px;letter-spacing:0}
   .facts{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}
-  .facts dt{color:var(--rn-text-muted)} .facts dd{margin:0;text-align:right;font-family:var(--rn-font-mono,monospace)}
+  .facts dt{color:var(--rn-text-muted)} .facts dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
   .bars{display:grid;gap:8px}
   .bar{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center}
-  .bar .track{display:block;height:14px;background:var(--rn-raised-high);border-radius:var(--rn-radius-chip);overflow:hidden}
-  .bar i{display:block;height:100%;background:var(--rn-accent)}
-  .bar b{font-weight:600}
+  .bar .track{display:block;height:6px;background:var(--rn-raised-high);border-radius:var(--rn-radius-chip);overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--rn-meter)}
+  .bar b{font-weight:600;font-variant-numeric:tabular-nums}
   .chips{display:flex;flex-wrap:wrap;gap:8px}
-  .rn-chip{min-height:40px;display:inline-flex;align-items:center;padding:0 12px;font-size:16px}
   .outside{margin:0;font-size:14px;color:var(--rn-attention-text)}
   .body{margin:0}
-  .rn-btn.done{min-height:56px;min-width:56px;justify-self:start;font-size:18px}
-  .status{font-size:18px;display:grid;gap:12px;justify-items:start}
-  .status .rn-btn{min-height:56px}
-  .key input{min-height:56px;font-size:18px;padding:0 14px;width:100%;box-sizing:border-box;background:var(--rn-raised);color:var(--rn-text);border:1px solid var(--rn-edge);border-radius:var(--rn-radius-control)}
-  .key{display:grid;gap:12px;width:100%}
-  .empty{color:var(--rn-text-muted)}
-  .rn-wordmark i{font-size:14px} /* the wordmark sets 7.5 px by default; nothing under 14 px here */
+  .rn-btn.done{justify-self:start}
+  .status{gap:12px;justify-items:start}
 </style>
 </head>
 <body>

@@ -1,16 +1,14 @@
-/* The action picker inside each builder step. Ronin tokens; every control at least 56 px, body text 18 px. */
+/* The action picker inside each builder step. Buttons and fields are in /shell.css. */
 .acts{display:grid;gap:12px}
 .acts-phase{display:grid;gap:8px}
-.acts-h{margin:0;font-size:18px;color:var(--rn-text-muted);font-weight:600}
+.acts-h{margin:0;font-size:var(--fs-3);color:var(--rn-text-muted);font-weight:400}
 .acts-list{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
-.acts-none{min-height:40px;display:flex;align-items:center;color:var(--rn-text-muted)}
-.chip-btn{min-height:56px;padding:0 16px;font-size:18px;color:var(--rn-text);background:var(--rn-raised);border:1px solid var(--rn-accent);border-radius:var(--rn-radius-chip);cursor:pointer}
+.acts-none{display:flex;align-items:center;color:var(--rn-text-muted);font-size:var(--fs-2)}
+.chip-btn{min-height:var(--ctl);padding:0 var(--ctl-pad);font:500 var(--fs-ctl)/1.2 var(--rn-font-body);color:var(--rn-text);background:var(--rn-choice);border:0;border-radius:var(--rn-radius-control);cursor:pointer}
 .chip-btn::after{content:" ×";color:var(--rn-text-muted)}
 .acts-add{justify-self:start}
 .acts-undo{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.acts-undo-btn{min-height:56px}
-.picker{display:grid;gap:12px;padding:12px 16px;border:1px solid var(--rn-edge);border-radius:var(--rn-radius-panel);background:var(--rn-raised)}
+.picker{display:grid;gap:12px;padding:12px 16px;border:1px solid var(--rn-raised-high);border-radius:var(--rn-radius-panel);background:var(--rn-card)}
 .kinds{display:flex;flex-wrap:wrap;gap:8px}
 .form{display:grid;gap:10px}
-.picker .field span{font-size:18px}
 .picker-foot{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}

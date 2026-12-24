@@ -88,7 +88,7 @@
     const list = $('convos');
     list.replaceChildren();
     for (const c of convos) {
-      const li = el('li', 'rn-panel row');
+      const li = el('li', c.unread > 0 ? 'row new' : 'row');
       const btn = el('button', 'row-open');
       btn.type = 'button';
       btn.addEventListener('click', () => openThread(c));
@@ -103,7 +103,7 @@
   }
 
   function star(c, after) {
-    const b = button(c.important ? '★' : '☆', () => toggleImportant(c, after), 'star');
+    const b = button(c.important ? '★' : '☆', () => toggleImportant(c, after), 'quiet star');
     b.setAttribute('aria-pressed', String(!!c.important));
     b.setAttribute('aria-label', 'Important');
     return b;

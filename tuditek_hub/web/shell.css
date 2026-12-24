@@ -1,34 +1,111 @@
-/* The shared shell of every hub page (UX5, audit board 4): rail with logo and pages on the left, bottom bar on a phone.
-   Ronin roles only. Links stay 56 px tall (the board draws 40) so a thumb and the nav test still hit them. */
-.tt-nav{position:fixed;z-index:20;display:flex;justify-content:space-around;gap:4px;left:0;right:0;bottom:0;
-  padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--rn-raised);border-top:1px solid var(--rn-line)}
+/* The shared parts of every hub page (FN12): letters, buttons, fields, picked marks and the shell around them, as in Utilties'
+   docs/mockups/finish-2026-12/README.md. Every page loads this file before its own. Ronin roles only.
+   Two sizes: a finger (56 px controls, 18 px text), and a mouse or the Utilties window (32 px controls, 15 px text). */
+@font-face{font-family:"Geist";src:url(/ronin/fonts/geist-latin-wght-normal.woff2) format("woff2");font-weight:100 900;font-display:block}
+@font-face{font-family:"Geist Mono";src:url(/ronin/fonts/geist-mono-latin-wght-normal.woff2) format("woff2");font-weight:100 900;font-display:block}
+:root{--ctl:56px;--ctl-low:48px;--ctl-in:56px;--ctl-pad:16px;--fs:18px;--fs-ctl:18px;--fs-2:16px;--fs-3:14px;--h1:32px;--tick:28px;--row-y:14px;--page:1100px;
+  --picked:linear-gradient(90deg,var(--rn-select),var(--rn-select-end));
+  --go:linear-gradient(180deg,var(--rn-accent),var(--rn-accent-pressed));--go-hover:linear-gradient(180deg,var(--rn-accent-hover),var(--rn-accent-dim));
+  --wash:radial-gradient(760px 300px at 0 -40px,var(--rn-wash),transparent 72%) 0 0/560px 180px no-repeat}
+html.embed{--ctl:32px;--ctl-low:28px;--ctl-in:28px;--ctl-pad:12px;--fs:15px;--fs-ctl:14px;--fs-2:14px;--h1:28px;--tick:18px;--row-y:10px;
+  /* the window's own light, moved by where Utilties puts the page (84 across, 54 down), so its edge does not show */
+  --wash:radial-gradient(760px 300px at -84px -94px,var(--rn-wash),transparent 72%) 0 0/476px 126px no-repeat}
+@media (min-width:720px) and (pointer:fine){:root{--ctl:32px;--ctl-low:28px;--ctl-in:28px;--ctl-pad:12px;--fs:15px;--fs-ctl:14px;--fs-2:14px;--h1:28px;--tick:18px;--row-y:10px}}
+
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:var(--wash),var(--rn-surface);color:var(--rn-text);font-family:var(--rn-font-body);font-size:var(--fs);line-height:1.45}
+h1,.rn-title{margin:0;font:600 var(--h1)/1.2 var(--rn-font-display);letter-spacing:-.5px;overflow-wrap:anywhere}
+:where(a){color:var(--rn-accent-text)}
+.rn-wordmark i{font-size:14px;color:var(--rn-accent-text)} /* the wordmark sets 7.5 px by default; nothing under 14 px here, and green words take accent-text */
+.rn-label{font:500 14px/1.3 var(--rn-font-body);letter-spacing:0;text-transform:none}
+
+/* three buttons: main (.primary, .go), plain, quiet; danger is a plain button with red words */
+.rn-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;box-sizing:border-box;min-height:var(--ctl);min-width:var(--ctl);padding:0 var(--ctl-pad);
+  clip-path:none;border:0;border-radius:var(--rn-radius-control);background:var(--rn-raised);color:var(--rn-text);font:500 var(--fs-ctl)/1.2 var(--rn-font-body);
+  text-decoration:none;cursor:pointer;transition:background-color var(--rn-fast) ease,color var(--rn-fast) ease}
+.rn-btn:hover{background:var(--rn-raised-high)}
+.rn-btn:is(.primary,.go){background:var(--go);color:var(--rn-on-accent);font-weight:500;box-shadow:inset 0 1px 0 var(--rn-button-light)}
+.rn-btn:is(.primary,.go):hover,.rn-btn:is(.primary,.go):active{background:var(--go-hover)}
+.rn-btn:is(.quiet,.ghost){background:none;color:var(--rn-text-muted)}
+.rn-btn:is(.quiet,.ghost):hover{background:var(--rn-raised);color:var(--rn-text)}
+.rn-btn.danger,.rn-btn.danger:hover{color:color-mix(in srgb,var(--rn-danger) 85%,white);font-weight:500}
+.rn-btn.danger{background:var(--rn-raised)}
+.rn-btn.danger:hover{background:var(--rn-raised-high)}
+.rn-btn[aria-pressed=true]{background:var(--rn-choice)}
+.rn-btn:disabled{opacity:.4;cursor:default}
+.rn-btn:active:not(:disabled){transform:translateY(1px)}
+:is(a,button,input,select,textarea,summary,[tabindex]):focus-visible{outline:2px solid var(--rn-accent-text);outline-offset:2px}
+/* the light that crosses a main button once when it is pressed (nav.js) */
+.tt-sweep{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none}
+.tt-sweep i{position:absolute;inset:0;background:linear-gradient(100deg,transparent 35%,color-mix(in srgb,color-mix(in srgb,var(--rn-accent-text) 45%,white) 55%,transparent) 50%,transparent 65%)}
+
+/* a row of choices: a field with one filled choice, which slides (nav.js) */
+.choices{display:inline-flex;gap:2px;padding:2px;box-sizing:border-box;border-radius:var(--rn-radius-control);background:var(--rn-field)}
+.choices .rn-btn{min-height:var(--ctl-in);isolation:isolate;background:none;color:var(--rn-text-muted)}
+.choices .rn-btn:not(:disabled):hover{color:var(--rn-text)}
+.choices .rn-btn[aria-pressed=true]{color:var(--rn-text)}
+.choices .rn-btn[aria-pressed=true]::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:var(--rn-radius-control);background:var(--rn-choice)}
+
+/* picked: one fill and the visor bar, in every rail, list and set of cards */
+.pick{position:relative}
+.pick:is([aria-pressed=true],[aria-checked=true]){background:var(--picked)}
+.pick:is([aria-pressed=true],[aria-checked=true])::after{content:"";position:absolute;left:0;top:calc(50% - 8px);width:3px;height:16px;border-radius:var(--rn-radius-chip);background:var(--rn-accent-text)}
+
+/* fields, ticks and sliders */
+:where(input:not([type=checkbox],[type=range]),select,textarea),.rn-field{box-sizing:border-box;width:100%;min-height:var(--ctl);height:auto;padding:0 12px;clip-path:none;
+  border:1px solid var(--rn-edge);border-radius:var(--rn-radius-control);background:var(--rn-field);color:var(--rn-text);font:400 var(--fs-ctl)/1.4 var(--rn-font-body);color-scheme:dark}
+:where(textarea){padding:10px 12px;resize:vertical}
+::placeholder{color:var(--rn-text-muted);opacity:1}
+input[type=checkbox],.box{appearance:none;flex:none;display:inline-block;box-sizing:border-box;width:var(--tick);height:var(--tick);min-height:0;margin:0;padding:0;border:1px solid var(--rn-edge);
+  border-radius:calc(var(--rn-radius-control)/2);background:var(--rn-field);cursor:pointer}
+input[type=checkbox]:checked,.box.on{border-color:var(--rn-switch-on);background:url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M4 8.4l2.7 2.7L12 5.4" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>') center/100% no-repeat var(--rn-switch-on)}
+.field{display:grid;gap:6px}
+.field>span{font-size:var(--fs-2);color:var(--rn-text-muted)}
+.rn-range{height:4px;background:var(--rn-raised-high)}
+.rn-range::-webkit-slider-thumb{width:16px;height:16px;box-shadow:none}
+
+/* panels rest on black with no edge of their own; a chip is a small plain label */
+.rn-panel{clip-path:none;background:var(--rn-card);border:1px solid var(--rn-line);border-radius:var(--rn-radius-panel)}
+.rn-chip{clip-path:none;box-sizing:border-box;height:auto;min-height:32px;padding:0 10px;border-radius:var(--rn-radius-control);background:var(--rn-raised);color:var(--rn-text);font:500 var(--fs-3)/1.3 var(--rn-font-body)}
+.rn-chip.on{background:var(--rn-choice);color:var(--rn-text)}
+.card{padding:16px 20px;display:grid;gap:10px}
+:is(.card,.key,.picker)>.rn-btn{justify-self:start}
+.key{display:grid;gap:12px;width:100%}
+.notice{margin:0;color:var(--rn-attention-text)}
+.empty{margin:0;color:var(--rn-text-muted)}
+.skel{height:64px;border-radius:var(--rn-radius-control);background:linear-gradient(90deg,var(--rn-card),var(--rn-raised),var(--rn-card)) 0 0/200% 100%;animation:tt-skel 1.4s linear infinite}
+@keyframes tt-skel{to{background-position:-200% 0}}
+.undo{display:flex;align-items:center;justify-content:space-between;gap:12px;box-sizing:border-box;padding:10px 12px 10px 16px;border:1px solid var(--rn-raised-high);border-radius:var(--rn-radius-panel);background:var(--rn-card)}
+
+/* the shell: rail with logo and pages on the left, bottom bar on a phone. Links stay 56 px tall so a thumb and the nav test still hit them */
+.tt-nav{position:fixed;z-index:20;display:flex;justify-content:space-around;gap:2px;left:0;right:0;bottom:0;isolation:isolate;
+  padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--rn-card);border-top:1px solid var(--rn-line)}
 .tt-nav .tt-logo{display:none}
-.tt-nav a{flex:1;display:flex;align-items:center;justify-content:center;min-height:56px;min-width:56px;padding:0 4px;
-  border-radius:var(--rn-radius-control);color:var(--rn-text-muted);font:600 16px/1.2 var(--rn-font-body,system-ui,sans-serif);
-  text-decoration:none;white-space:nowrap;transition:background var(--rn-motion-rise-ms,160ms) ease}
-.tt-nav a:hover{background:var(--rn-raised)}
-.tt-nav a[aria-current=page]{color:var(--rn-accent-text);background:var(--rn-select);box-shadow:inset 0 0 0 1px rgba(23,184,134,.22)}
-.tt-nav a:focus-visible{outline:2px solid var(--rn-accent);outline-offset:2px}
+.tt-nav a{position:relative;flex:1;display:flex;align-items:center;justify-content:center;min-height:56px;min-width:56px;box-sizing:border-box;padding:0 7px;
+  border-radius:var(--rn-radius-control);color:var(--rn-text-muted);font:500 14px/1.2 var(--rn-font-body);text-decoration:none;white-space:nowrap}
+.tt-nav a:hover,.tt-nav a[aria-current=page]{color:var(--rn-text)}
+.tt-nav a::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:var(--rn-radius-control)}
+.tt-nav a:hover::before{background:var(--rn-raised)}
+.tt-nav a[aria-current=page]::before{background:var(--picked)}
+.tt-nav a[aria-current=page]::after{content:"";position:absolute;left:0;top:calc(50% - 8px);width:3px;height:16px;border-radius:var(--rn-radius-chip);background:var(--rn-accent-text)}
 body.tt-has-nav{padding-bottom:88px}
 /* on a phone the undo bars of the House and Routines pages float above the bottom bar instead of under it */
-@media (max-width:719px){body.tt-has-nav #toast,body.tt-has-nav .undo{bottom:96px}}
+@media (max-width:719px){body.tt-has-nav #toast,body.tt-has-nav .undo{bottom:96px}
+  body.tt-has-nav :is(.bottom,.compose){bottom:calc(69px + env(safe-area-inset-bottom))}} /* Save and Send stand on the bottom bar, not under it */
 @media (min-width:720px){
-  .tt-nav{top:0;right:auto;bottom:0;width:208px;box-sizing:border-box;flex-direction:column;justify-content:flex-start;
-    padding:20px 12px;background:var(--rn-void);border-top:0;border-right:1px solid var(--rn-line)}
-  .tt-nav .tt-logo{display:flex;align-items:center;gap:10px;padding:4px 10px 20px;color:var(--rn-text);
-    font:700 14px/1 var(--rn-font-body,system-ui,sans-serif);letter-spacing:3px;white-space:nowrap}
-  .tt-nav .tt-logo svg{flex-shrink:0;filter:var(--rn-mark-glow)}
-  .tt-nav .tt-logo b{color:var(--rn-accent);font-weight:700}
-  /* the board draws 40 px rows 4 px apart; the link box stays 56 px (hit area) and the look is a 40 px plate inside it */
-  .tt-nav{gap:4px}
-  .tt-nav a{flex:none;width:100%;box-sizing:border-box;position:relative;margin:-6px 0;justify-content:flex-start;padding:0 12px;font-size:15px;font-weight:500;color:#B4BFBA;background:none!important;box-shadow:none!important}
-  .tt-nav a::before{content:"";position:absolute;inset:8px 0;border-radius:var(--rn-radius-control);z-index:-1}
-  .tt-nav a:hover::before{background:var(--rn-raised)}
-  .tt-nav a[aria-current=page]{color:var(--rn-accent-text)}
-  .tt-nav a[aria-current=page]::before{background:rgba(23,184,134,.12);box-shadow:inset 0 0 0 1px rgba(23,184,134,.22)}
-  .tt-nav{isolation:isolate}
+  .tt-nav{top:0;right:auto;bottom:0;width:208px;box-sizing:border-box;flex-direction:column;justify-content:flex-start;padding:20px 12px;background:none;border-top:0;border-right:1px solid var(--rn-line)}
+  .tt-nav .tt-logo{display:flex;align-items:center;gap:10px;padding:4px 10px 20px;color:var(--rn-text);font:600 15px/1 var(--rn-font-body);white-space:nowrap}
+  .tt-nav .tt-logo svg{flex-shrink:0}
+  /* the look is a 40 px plate inside the 56 px link */
+  .tt-nav a{flex:none;width:100%;margin:-6px 0;justify-content:flex-start;padding:0 12px;font-size:15px}
+  .tt-nav a::before{inset:8px 0}
   body.tt-has-nav{padding-bottom:0;padding-left:208px}
 }
-@media (prefers-reduced-motion:reduce){.tt-nav a{transition:none}}
-/* the rail carries the logo, so a page's own wordmark goes from 720 px up; a top bar with only that, or with a Hub button (the rail's Now), goes too */
-@media (min-width:720px){body.tt-has-nav .rn-wordmark,body.tt-has-nav header.bar,body.tt-has-nav header.top:has(>a[href="/"]){display:none}}
+/* the navigation says where you are and has the way to Now, so a top bar with only a wordmark or a Hub button goes; the rail carries the logo too */
+body.tt-has-nav :is(header.bar,header.top:has(>a[href="/"]),header .rn-wordmark){display:none}
+@media (min-width:720px){body.tt-has-nav .rn-wordmark{display:none}}
+/* inside Utilties the header, rail and search belong to the window */
+html.embed :is(header.bar,header.top,.rn-wordmark){display:none!important}
+html.embed body{padding-top:0}
+html.embed main{padding:20px 32px 32px 24px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

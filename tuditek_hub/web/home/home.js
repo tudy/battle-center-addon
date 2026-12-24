@@ -156,7 +156,7 @@
       body.append(el('b', null, a.title), el('small', null, a.sub));
       card.append(body);
       const acts = el('div', 'acts');
-      a.actions.forEach((x, i) => acts.append(hbtn(x.text, () => runAlertAction(x), i === 0 ? 'go' : '')));
+      a.actions.forEach((x, i) => acts.append(hbtn(x.text, () => runAlertAction(x), i === 0 && !box.childElementCount ? 'go' : '')));
       card.append(acts);
       box.append(card);
     }
@@ -303,7 +303,7 @@
     box.replaceChildren();
     for (const id of ORDER) {
       const m = MODES[id];
-      const b = el('button', 'md');
+      const b = el('button', 'md pick');
       b.type = 'button';
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-checked', String(id === mode.mode));

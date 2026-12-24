@@ -6,11 +6,12 @@
   const KEY = 'hubKey';
   const LABEL = { tasks: 'Tasks', routines: 'Routines', boards: 'Boards', notes: 'Notes', inbox: 'Messages', log: 'Log' };
   const CSS = `
-#tt-search .more{display:block;width:100%;min-height:56px;text-align:left;background:none;border:0;padding:10px 4px;
-  color:var(--rn-accent);font:600 18px/1.3 var(--rn-font-body,system-ui,sans-serif);cursor:pointer}
-#tt-search .more:focus-visible{outline:2px solid var(--rn-accent);outline-offset:-2px}
+#tt-search .more{display:block;width:100%;min-height:var(--ctl);text-align:left;background:none;border:0;border-radius:var(--rn-radius-control);padding:8px 12px;
+  color:var(--rn-accent-text);font:500 var(--fs)/1.3 var(--rn-font-body);cursor:pointer}
+#tt-search .more:hover{background:var(--rn-highlight)}
+#tt-search .more:focus-visible{outline-offset:-2px}
 #tt-search .more:disabled{color:var(--rn-text-muted);cursor:default}
-#tt-search .more-note{margin:0;padding:8px 4px;font-size:18px;color:var(--rn-text-muted)}`;
+#tt-search .more-note{margin:0;padding:8px 12px;color:var(--rn-text-muted)}`;
 
   const style = document.createElement('style');
   style.textContent = CSS;

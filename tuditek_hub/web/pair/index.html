@@ -7,29 +7,23 @@
 <link rel="stylesheet" href="/ronin/tokens.css">
 <link rel="stylesheet" href="/ronin/components.css">
 <link rel="stylesheet" href="/ronin/wordmark.css">
+<link rel="stylesheet" href="/shell.css">
+<script src="/ronin/embed.js"></script>
 <style>
-  [hidden]{display:none!important}
-  body{margin:0;min-height:100vh;background:var(--rn-void,#000);color:var(--rn-text);font-size:18px;line-height:1.45}
   main{max-width:720px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:20px}
   .top{display:flex;align-items:center;gap:16px}
-  .top .rn-btn,.rn-btn{min-height:56px;min-width:56px;font-size:18px}
-  .rn-wordmark i{font-size:14px}
-  .card{padding:20px;display:grid;gap:14px;justify-items:start}
-  h1{font-size:28px;margin:0}
+  .card{padding:20px;gap:14px;justify-items:start}
   p{margin:0}
   .muted{color:var(--rn-text-muted)}
   .qr{justify-self:center;width:min(100%,420px);aspect-ratio:1;background:#fff;border-radius:var(--rn-radius-panel);padding:0;line-height:0}
   .qr svg{width:100%;height:100%}
   .left{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
-  .done{font-size:24px;font-weight:600;color:var(--rn-ok-text,var(--rn-text))}
-  .key{display:grid;gap:12px;width:100%}
-  .key input,.key select,.row select{min-height:56px;font-size:18px;padding:0 14px;width:100%;box-sizing:border-box;background:var(--rn-raised);color:var(--rn-text);border:1px solid var(--rn-edge);border-radius:var(--rn-radius-control)}
+  .done{font-size:22px;font-weight:600;color:var(--rn-accent-text)}
   ol{margin:0;padding-left:24px;display:grid;gap:6px}
-  h2{font-size:22px;margin:0}
+  h2{font-size:20px;font-weight:600;margin:0}
   .list{list-style:none;margin:0;padding:0;display:grid;gap:12px;width:100%}
   .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) auto;gap:12px;align-items:center}
-  .row select{width:100%;font-size:18px;padding:0 14px;background:var(--rn-raised);color:var(--rn-text);border:1px solid var(--rn-edge);border-radius:var(--rn-radius-control)}
-  .row b{overflow-wrap:anywhere}
+  .row b{font-weight:500;overflow-wrap:anywhere}
   @media (max-width:560px){.row{grid-template-columns:1fr auto}.row b{grid-column:1/-1}}
 </style>
 </head>
