@@ -82,7 +82,7 @@
     for (const e of rows) {
       const name = e.routine.name;
       const li = el('li', 'row');
-      const play = el('button', 'play');
+      const play = el('button', 'rn-btn play');
       play.type = 'button';
       play.setAttribute('aria-label', 'Start'); // the row's heading says which routine
       play.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>';
@@ -97,10 +97,10 @@
       }
       const leave = e.routine.leaveBy ? ' · leave by ' + e.routine.leaveBy : '';
       main.append(el('h2', 'name', name), el('p', 'meta', scheduleText(e.schedules) + leave + ' · ' + lastText(e.lastRun)), segs);
-      const edit = el('button', 'edit', 'Edit');
+      const edit = el('button', 'rn-btn edit', 'Edit');
       edit.type = 'button';
       edit.addEventListener('click', () => openEditor(e));
-      const more = el('button', 'more', '⋯');
+      const more = el('button', 'rn-btn quiet more', '⋯');
       more.type = 'button';
       more.setAttribute('aria-label', 'More for ' + name);
       more.setAttribute('aria-haspopup', 'menu');

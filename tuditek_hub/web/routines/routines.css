@@ -1,87 +1,67 @@
-/* The Routines page. Ronin tokens only; body 18 px, nothing under 14 px, every control at least 56 px. */
-[hidden]{display:none!important}
-body{margin:0;min-height:100vh;background:var(--rn-void,#000);color:var(--rn-text);font-size:18px;line-height:1.45}
-main{margin:0;padding:24px 16px 96px;display:grid;gap:24px}
+/* The Routines page. Buttons, fields and picked marks are in /shell.css. */
+main{padding:24px 16px 96px;display:grid;gap:24px}
 main>*{min-width:0}
-#list-view{display:grid;gap:20px}
-.rn-btn{min-height:56px;min-width:56px;font-size:18px}
-.head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.rn-title{line-height:1.2;font-size:32px;font-weight:700;letter-spacing:-.5px;margin:0}
-.head{max-width:992px}
-#new{border-radius:var(--rn-radius-chip);padding:0 20px;font-weight:700}
-h2{font-size:18px;margin:0;color:var(--rn-text-muted);font-weight:600}
-.card{padding:16px 20px;display:grid;gap:10px}
-.key{display:grid;gap:12px}
-.key input{min-height:56px;font-size:18px;padding:0 14px;box-sizing:border-box;width:100%;background:var(--rn-raised);color:var(--rn-text);border:1px solid var(--rn-edge);border-radius:var(--rn-radius-control)}
-.notice{margin:0;font-size:18px;color:var(--rn-attention-text)}
-.empty{margin:0;color:var(--rn-text-muted)}
-.rows{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;max-width:860px}
-.row{position:relative;display:flex;align-items:center;gap:18px;min-width:0;padding:18px 14px;margin:0 -14px;border-radius:var(--rn-radius-control);border-bottom:1px solid var(--rn-line);transition:background var(--rn-motion-rise-ms,160ms) ease}
-.row:hover{background:var(--rn-raised)}
-.row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
-.name{margin:0;font-size:18px;font-weight:600;color:var(--rn-text)}
-.meta{margin:0;font-size:14px;color:var(--rn-text-muted)}
-.segs{display:flex;flex-wrap:wrap;gap:3px;max-width:100%}
-.seg{display:block;height:4px;border-radius:var(--rn-radius-chip);background:var(--rn-accent)}
-.seg.opt{background:var(--rn-edge)}
-.mins{font-family:var(--rn-font-mono,monospace);font-size:15px;color:var(--rn-accent-text)}
-.play{width:56px;height:56px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border-radius:var(--rn-radius-chip);color:var(--rn-accent-text);background:rgba(23,184,134,.14);border:1px solid rgba(23,184,134,.45);cursor:pointer}
-.play:hover{box-shadow:var(--rn-glow-accent-shadow)}
-.edit,.more{min-height:56px;font:inherit;font-size:14px;color:var(--rn-text);background:none;border:1px solid var(--rn-edge);border-radius:var(--rn-radius-chip);padding:0 16px;cursor:pointer}
-.more{min-width:56px;padding:0;border:0;color:var(--rn-text-muted);font-size:20px}
-.more:hover,.edit:hover{background:var(--rn-raised-high)}
-.menu{position:absolute;right:14px;top:72px;z-index:5;width:200px;padding:6px;display:flex;flex-direction:column;gap:1px;border-radius:var(--rn-radius-panel);
-  background:var(--rn-raised);border:1px solid var(--rn-edge);box-shadow:0 18px 40px rgba(0,0,0,.7),0 0 0 1px rgba(23,184,134,.12);animation:pop var(--rn-motion-rise-ms,180ms) cubic-bezier(.2,.8,.2,1) both} /* ronin-drift-ok: elevation shadow (black), not a glow */
-.menu .item{min-height:56px;text-align:left;padding:0 10px;border-radius:var(--rn-radius-control);background:none;border:0;font:inherit;font-size:14px;color:var(--rn-text);cursor:pointer}
-.menu .item:hover,.menu .item:focus-visible{background:var(--rn-select)}
-.menu .item.danger{color:var(--rn-glow-danger-edge)}
-.menu .sep{height:1px;background:var(--rn-edge);margin:4px 6px}
+#list-view{display:grid;gap:16px;max-width:var(--page)}
+.head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#editor{max-width:var(--page)}
+h2{font-size:var(--fs);margin:0;font-weight:600}
+.rows{list-style:none;margin:0;padding:6px;display:flex;flex-direction:column;background:var(--rn-card);border:1px solid var(--rn-line);border-radius:var(--rn-radius-panel)}
+.rows:empty{display:none}
+.row{position:relative;display:flex;align-items:center;gap:16px;min-width:0;padding:var(--row-y) 12px;border-radius:var(--rn-radius-control);transition:background-color var(--rn-fast) ease}
+.row:hover,.row:has([aria-expanded=true]){background:var(--rn-highlight)}
+.row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.name{margin:0;font-size:var(--fs);font-weight:600;color:var(--rn-text)}
+.meta{margin:0;font-size:var(--fs-3);color:var(--rn-text-muted)}
+.segs{display:flex;flex-wrap:wrap;gap:3px;max-width:100%;margin-top:4px}
+.seg{display:block;height:4px;border-radius:var(--rn-radius-chip);background:var(--rn-edge-lit)}
+.seg.opt{background:var(--rn-raised-high)}
+.mins{min-width:56px;text-align:right;font-size:var(--fs-2);font-variant-numeric:tabular-nums;color:var(--rn-text-muted)}
+.play{padding:0;color:var(--rn-accent-text);flex-shrink:0}
+.more{padding:0;font-size:20px}
+.menu{position:absolute;right:12px;top:calc(50% + var(--ctl)/2 + 4px);z-index:5;width:200px;padding:6px;display:flex;flex-direction:column;gap:2px;border-radius:var(--rn-radius-panel);
+  background:var(--rn-card);border:1px solid var(--rn-raised-high);box-shadow:0 18px 40px rgba(0,0,0,.7);animation:pop var(--rn-motion-rise-ms) var(--rn-motion-rise-ease) both} /* ronin-drift-ok: elevation shadow (black), not a glow */
+.menu .item{min-height:var(--ctl);text-align:left;padding:0 10px;border-radius:var(--rn-radius-control);background:none;border:0;font:400 var(--fs-ctl)/1.2 var(--rn-font-body);color:var(--rn-text);cursor:pointer}
+.menu .item:hover,.menu .item:focus-visible{background:var(--rn-raised)}
+.menu .item:focus-visible{outline-offset:-2px}
+.menu .item.danger{color:color-mix(in srgb,var(--rn-danger) 85%,white)}
+.menu .sep{height:1px;background:var(--rn-raised-high);margin:4px 6px}
 @keyframes pop{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:none}}
 /* phone: the play button on the left, name and meta above, minutes, Edit and ⋯ on a line of their own */
 @media (max-width:719px){
-  .row{display:grid;grid-template-columns:56px 1fr auto auto;gap:8px 12px}
-  .play{grid-row:1/3}
-  .row-main{grid-column:2/5}
-  .mins{align-self:center}
+  html:not(.embed) .row{display:grid;grid-template-columns:var(--ctl) 1fr auto auto;gap:8px 12px}
+  html:not(.embed) .play{grid-row:1/3}
+  html:not(.embed) .row-main{grid-column:2/5}
+  html:not(.embed) .mins{align-self:center;text-align:left}
   .menu{top:auto;bottom:0}
 }
-@media (min-width:720px){
-  main{padding:20px 40px 48px}
-  .play{width:48px;height:48px}
-  #new{min-height:40px;font-size:14px}
-  .edit,.more{min-height:36px}.more{min-width:36px}
-  .menu .item{min-height:36px}
-  .edit{opacity:0;transition:opacity var(--rn-motion-rise-ms,160ms) ease}
-  .row:hover .edit,.row:focus-within .edit,.edit:focus-visible{opacity:1}
+@media (min-width:720px){main{padding:24px 40px 48px}}
+/* with a mouse, Edit shows on the row under the pointer or the keyboard */
+@media (hover:hover) and (min-width:720px){
+  .edit{opacity:0}
+  .row:hover .edit,.row:focus-within .edit{opacity:1}
 }
-@media (prefers-reduced-motion:reduce){.row,.edit{transition:none}.menu{animation:none}}
-.moves,.bottom,.steps-head{display:flex;flex-wrap:wrap;gap:8px}
-.bottom{justify-content:space-between;position:sticky;bottom:0;padding:12px 0;background:var(--rn-void,#000)}
-.field{display:grid;gap:6px}
-.field span,.fl{font-size:18px;color:var(--rn-text-muted)}
-.field input,.field select,.step input,.step .note{min-height:56px;font-size:18px;padding:0 12px;box-sizing:border-box;width:100%;background:var(--rn-raised);color:var(--rn-text);border:1px solid var(--rn-edge);border-radius:var(--rn-radius-control)}
-.check{display:flex;align-items:center;gap:10px;min-height:56px;font-size:18px}
-.check input{width:28px;height:28px}
-.sched{display:grid;gap:12px;border:1px solid var(--rn-edge);border-radius:var(--rn-radius-panel);padding:12px 16px}
-.sched legend{font-size:18px;color:var(--rn-text-muted);padding:0 6px}
-.days{display:flex;flex-wrap:wrap;gap:8px}
-.days button{min-width:56px;min-height:56px;font-size:18px;background:var(--rn-raised);color:var(--rn-text);border:1px solid var(--rn-edge);border-radius:var(--rn-radius-control)}
-.days button[aria-pressed="true"]{background:var(--rn-accent);color:var(--rn-on-accent);border-color:var(--rn-accent)}
+/* the editor */
+#editor{display:grid;gap:16px}
+.moves,.bottom,.steps-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px}
+#total{color:var(--rn-text-muted);font-size:var(--fs-2)}
+#add-step{justify-self:start}
+.bottom{justify-content:space-between;position:sticky;bottom:0;z-index:2;padding:12px 0;background:var(--rn-surface);border-top:1px solid var(--rn-line)}
+.check{display:flex;align-items:center;gap:10px;min-height:var(--ctl)}
+.sched{display:grid;gap:12px;margin:0;border:1px solid var(--rn-line);border-radius:var(--rn-radius-panel);padding:12px 16px 16px;background:var(--rn-card)}
+.sched legend{float:left;font-weight:600;padding:0}
+.sched legend+*{clear:both}
+.days{display:flex;flex-wrap:wrap;gap:6px}
 .steps{list-style:none;margin:0;padding:0;display:grid;gap:12px}
-.step{padding:12px;display:grid;gap:10px}
-.step-top{display:grid;grid-template-columns:72px 1fr;gap:8px}
-.step-nums{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.step .field span{font-size:14px}
+.step{padding:16px;display:grid;gap:12px}
+.step-top{display:grid;grid-template-columns:72px 1fr;gap:12px}
+.step-nums{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.step .field>span{font-size:var(--fs-3)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
-.rn-chip{min-height:40px;display:inline-flex;align-items:center;padding:0 12px;font-size:16px}
-.moves .rn-btn{flex:1 1 auto}
-.undo{position:fixed;left:16px;right:16px;bottom:16px;max-width:688px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;background:var(--rn-raised-high);border:1px solid var(--rn-edge);border-radius:var(--rn-radius-panel);font-size:18px}
-.undo .rn-btn{min-height:56px}
-
+#undo{position:fixed;left:16px;right:16px;bottom:16px;z-index:6;max-width:560px;margin:0 auto}
 /* Wide screens: the builder opens beside the list (Routines UI mock-up). Below 1024 px it stays one column. */
 @media (min-width:1024px){
   main:has(#editor:not([hidden])){max-width:1200px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
   #status{grid-column:1/-1}
   #editor{grid-column:2}
-  main:has(#editor:not([hidden])) #list-view{display:block!important}
+  main:has(#editor:not([hidden])) #list-view{display:grid!important}
 }

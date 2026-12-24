@@ -186,7 +186,7 @@
     const st = { mode: 'now', minutes: fullMinutes, leaveMs: null, seq: 0, result: null };
     const panel = sheetFrame('Start ' + entry.routine.name, close);
     const body = $el('div', 'pl-sheet');
-    const modes = $el('div', 'pl-modes');
+    const modes = $el('div', 'pl-modes choices');
     modes.setAttribute('role', 'group');
     modes.setAttribute('aria-label', 'How much time you have');
     const modeBtns = {};
@@ -209,9 +209,11 @@
     panel.append(body);
 
     function setMode(key) {
+      const was = modeBtns[st.mode].getBoundingClientRect();
       st.mode = key;
       if (key === 'leave' && st.leaveMs == null) st.leaveMs = Date.now() + total * 1000;
       drawControl();
+      if (window.ttSlide) window.ttSlide(was, modeBtns[key]); // nav.js
       refresh();
     }
 

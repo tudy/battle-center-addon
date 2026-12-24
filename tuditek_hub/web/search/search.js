@@ -7,29 +7,27 @@
   const LABEL = { tasks: 'Tasks', routines: 'Routines', boards: 'Boards', notes: 'Notes', shares: 'Shared', inbox: 'Messages', log: 'Log' };
   const HINT = 'Search tasks, routines, boards, notes, messages and the Log.';
   const CSS = `
-#tt-search{padding:20px 40px 0;background:var(--rn-void)}
+#tt-search{padding:20px 40px 0}
 #tt-search .ts-bar{display:flex;align-items:center;gap:14px}
-#tt-search .sbox{flex:1;display:flex;align-items:center;gap:10px;max-width:520px;min-height:40px;padding:0 14px;
-  color:var(--rn-text-muted);background:var(--rn-raised);border:1px solid var(--rn-edge);border-radius:var(--rn-radius-chip)}
-#tt-search .sbox:focus-within{border-color:var(--rn-accent)}
-#tt-search input{flex:1;min-width:0;min-height:38px;background:none;border:0;color:var(--rn-text);
-  font:400 14px/1.3 var(--rn-font-body,system-ui,sans-serif);outline:none}
-#tt-search input::placeholder{color:var(--rn-text-muted);opacity:1}
-#tt-search kbd{font:600 14px/1 var(--rn-font-mono,monospace);color:var(--rn-text-muted);
-  border:1px solid var(--rn-edge);border-radius:var(--rn-radius-control);padding:6px 8px}
+#tt-search .sbox{flex:1;display:flex;align-items:center;gap:10px;max-width:520px;min-height:36px;padding:0 12px;
+  color:var(--rn-text-muted);background:var(--rn-field);border-radius:var(--rn-radius-control)}
+#tt-search .sbox:focus-within{outline:2px solid var(--rn-accent-text)}
+#tt-search input{flex:1;min-width:0;min-height:34px;padding:0;background:none;border:0;outline:none}
+#tt-search kbd{font:400 14px/1 var(--rn-font-body);color:var(--rn-text-muted)}
 #tt-search .res{padding:10px 0 4px;display:flex;flex-direction:column;gap:14px;max-width:720px}
-#tt-search:not(:focus-within) .msg.hint{display:none} /* board 4 draws the bare pill; the hint shows once the cursor is in it */
-#tt-search .msg{margin:0;padding:8px 4px;font-size:18px;color:var(--rn-text-muted)}
-#tt-search .grp h3{display:flex;justify-content:space-between;margin:0;padding-bottom:4px;font:600 16px/1.3 var(--rn-font-body,system-ui,sans-serif);
-  color:var(--rn-text-muted);border-bottom:1px solid var(--rn-edge)}
-#tt-search .hit{display:block;width:100%;min-height:56px;text-align:left;background:none;border:0;
-  border-bottom:1px solid var(--rn-edge);padding:10px 4px;color:var(--rn-text);font:400 18px/1.3 var(--rn-font-body,system-ui,sans-serif);cursor:pointer}
-#tt-search .hit:hover,#tt-search .hit[aria-selected=true]{background:var(--rn-select)}
-#tt-search .hit:focus-visible{outline:2px solid var(--rn-accent);outline-offset:-2px}
-#tt-search .hit b{font-weight:600;display:block;overflow-wrap:anywhere}
-#tt-search .hit mark{background:none;color:var(--rn-accent);font-weight:700}
-#tt-search .hit small{display:block;font-size:15px;color:var(--rn-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media (max-width:719px){#tt-search{padding:12px 16px 0}#tt-search kbd{display:none}#tt-search .sbox{min-width:0;min-height:56px;border-radius:var(--rn-radius-chip)}#tt-search input{min-height:54px;font-size:18px}}`;
+#tt-search:not(:focus-within) .msg.hint{display:none} /* board 4 draws the bare box; the hint shows once the cursor is in it */
+#tt-search .msg{margin:0;padding:8px 4px;color:var(--rn-text-muted)}
+#tt-search .grp h3{display:flex;justify-content:space-between;margin:0;padding:0 12px 4px;font-size:var(--fs-2);font-weight:600;color:var(--rn-text-muted)}
+#tt-search .hit{position:relative;display:block;width:100%;min-height:var(--ctl);text-align:left;background:none;border:0;border-radius:var(--rn-radius-control);
+  padding:8px 12px;color:var(--rn-text);font:400 var(--fs)/1.3 var(--rn-font-body);cursor:pointer}
+#tt-search .hit:hover{background:var(--rn-highlight)}
+#tt-search .hit[aria-selected=true]{background:var(--picked)}
+#tt-search .hit[aria-selected=true]::before{content:"";position:absolute;left:0;top:calc(50% - 8px);width:3px;height:16px;border-radius:var(--rn-radius-chip);background:var(--rn-accent-text)}
+#tt-search .hit:focus-visible{outline-offset:-2px}
+#tt-search .hit b{font-weight:500;display:block;overflow-wrap:anywhere}
+#tt-search .hit mark{background:none;color:var(--rn-accent-text);font-weight:600}
+#tt-search .hit small{display:block;font-size:var(--fs-3);color:var(--rn-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:719px){#tt-search{padding:12px 16px 0}#tt-search kbd{display:none}#tt-search .sbox{min-width:0;min-height:56px}#tt-search input{min-height:54px;font-size:18px}}`;
 
   const norm = s => String(s == null ? '' : s).normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
   // The same tokens the hub makes: first 200 characters, normalized, split on what is not a letter or digit, at most 8.

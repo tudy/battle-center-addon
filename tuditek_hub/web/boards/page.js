@@ -76,7 +76,7 @@
     const frame = el('iframe');
     frame.title = board.name;
     frame.setAttribute('sandbox', 'allow-scripts');
-    frame.style.cssText = 'width:100%;min-height:70vh;border:1px solid var(--rn-edge);border-radius:var(--rn-radius-panel);background:#0b0f10;box-sizing:border-box';
+    frame.className = 'pageframe';
     body.append(frame);
     show$(body);
     frame.addEventListener('load', () => sendBoard(frame, board.id).catch(() => { /* the next change batch sends it */ }));
