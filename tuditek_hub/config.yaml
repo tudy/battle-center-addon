@@ -1,5 +1,5 @@
 name: TudiTek Hub
-version: "0.2.6"
+version: "0.2.7"
 slug: tuditek_hub
 description: "The TudiTek hub: one copy of the data, the sync for the apps and the Home Assistant actions."
 arch:

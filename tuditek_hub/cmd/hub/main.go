@@ -41,6 +41,7 @@ import (
 	"github.com/tudy/tuditek-hub/modules/share"
 	"github.com/tudy/tuditek-hub/modules/tasks"
 	"github.com/tudy/tuditek-hub/modules/triggers"
+	"github.com/tudy/tuditek-hub/modules/tv"
 )
 
 const (
@@ -205,7 +206,11 @@ func wire(bg *background, c cfg, s *store.Store, reg, act *actions.Registry, dev
 		sweep.Watch(bg.ctx, fd, c.Backup)
 	}()
 	mode.Routes(mux, s)
-	routines.Routes(mux, s, house) // UX3c: skipToday and the builder's pickers read the mirror
+	routines.Routes(mux, s, house)                               // UX3c: skipToday and the builder's pickers read the mirror
+	tv.Routes(mux, s, house, func(r *http.Request) sync.Viewer { // the routine board on the TV; sees what a search by the same device sees
+		v := searchWho(devices, dir)(r)
+		return sync.Viewer{Person: v.Viewer, Sole: v.Sole, Household: v.All}
+	})
 	if m != nil {
 		m.Subscribe(routines.NewTriggers(s, door, fd, m.TimeZone).Line) // UX3b: get home, leave, sunset and device changes start routines
 	}
@@ -223,8 +228,8 @@ func wire(bg *background, c cfg, s *store.Store, reg, act *actions.Registry, dev
 	}
 	auth.Routes(mux, devices, c.Token) // enrol and revoke devices; the setup token is the owner's
 	pair := auth.NewPairing(devices, dir, strings.Fields(c.PairHosts))
-	pair.Routes(mux)                                                                                        // QR1, BCX6h: codes say whose device they make; the claim itself is answered before the guard
-	h := webview.Wrap(pair.Wrap(tasks.Watch(sync.Routes(mux, s, c.Token, c.HAURL, devices, dir), s, door))) // the page is public; the data is not
+	pair.Routes(mux)                                                                                                 // QR1, BCX6h: codes say whose device they make; the claim itself is answered before the guard
+	h := webview.Wrap(tv.Open(pair.Wrap(tasks.Watch(sync.Routes(mux, s, c.Token, c.HAURL, devices, dir), s, door)))) // the page is public; the data is not
 	return h, fd
 }
 
