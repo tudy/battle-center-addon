@@ -58,6 +58,8 @@ func TestWiredJourney(t *testing.T) {
 		{"/v1/inbox", key, http.StatusOK},
 		{"/v1/home", key, http.StatusOK},
 		{"/v1/routines", "", http.StatusUnauthorized}, // the data stays behind the guard
+		{"/v1/tv/routine", key, http.StatusOK},
+		{"/v1/tv/routine", "", http.StatusUnauthorized},
 	}
 	for _, c := range cases {
 		if got := get(c.path, c.bearer); got != c.want {
