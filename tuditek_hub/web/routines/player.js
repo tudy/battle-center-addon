@@ -120,9 +120,9 @@
     }
   }
 
-  function fire(step, phase) {
+  function fire(step, phase, skipped) {
     (step.actions || []).forEach((a, k) => {
-      if (a.phase !== phase) return;
+      if (a.phase !== phase || (skipped && a.kind === 'task.complete')) return;
       const run = session.run;
       const key = run.id + ':' + step.id + ':' + phase + ':' + k;
       if (PHONE_ONLY.has(a.kind)) return;
@@ -460,7 +460,7 @@
     const closed = press(skipped ? 'skip' : 'done', now);
     const run = s.run;
     const changes = [{ table: 'step_runs', id: closed.id, updatedAt: now, deviceId: DEVICE, deleted: false, data: closed }];
-    fire(cur, 'end');
+    fire(cur, 'end', skipped);
     s.i++;
     const finished = s.i >= s.kept.length;
     if (!finished) fire(s.kept[s.i], 'start');

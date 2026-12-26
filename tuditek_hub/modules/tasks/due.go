@@ -85,6 +85,15 @@ func Today(s *store.Store, raw []json.RawMessage, now time.Time, skip map[string
 		if d.IsZero() {
 			d = today
 		} else if rec.repeats() {
+			if rec.times() == 0 { // done on or after its day: due on the next one (contract/tasks rule 6)
+				last := time.Time{}
+				for _, k := range ticked[t.ID] {
+					last = maxDay(last, k)
+				}
+				if !last.Before(d) {
+					d = rec.after(last)
+				}
+			}
 			for _, p := range pauses {
 				if last := maxDay(d, today); !d.After(p.to) && !p.from.After(last) {
 					d = rec.firstFrom(p.to.AddDate(0, 0, 1))
@@ -197,6 +206,15 @@ func (r rule) on(d time.Weekday) bool {
 func (r rule) times() int {
 	n, _ := strconv.Atoi(strings.TrimPrefix(string(r), "times:"))
 	return n
+}
+
+// after is the first due day after d.
+func (r rule) after(d time.Time) time.Time {
+	if arg, ok := strings.CutPrefix(string(r), "every:"); ok {
+		n, _ := strconv.Atoi(arg)
+		return d.AddDate(0, 0, n)
+	}
+	return r.firstFrom(d.AddDate(0, 0, 1))
 }
 
 // firstFrom is the first due day on or after d.
