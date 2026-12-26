@@ -1,0 +1,79 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chat test</title>
+<style>
+*{box-sizing:border-box;margin:0;min-width:0}
+:root{color-scheme:dark;--x:#F1F4F3;--m:#9CA7A3;--soft:#C3CCC8;--t:#5CC896;--raised:#1E2423;--card:#0C0F0F;--line:#1E2221;--me:#163B2A;--warn:#FF9147}
+html,body{height:100%}body{background:#000;color:var(--x);font:500 18px/1.35 Geist,system-ui,sans-serif;display:flex;flex-direction:column;max-width:640px;margin:0 auto}
+button,input{font:inherit;color:inherit;border:0;background:none}button{cursor:pointer;min-height:56px}
+:focus-visible{outline:2px solid var(--t);outline-offset:-2px}
+header{display:flex;align-items:center;gap:8px;min-height:72px;padding:8px 8px 8px 20px;background:var(--card);border-bottom:1px solid var(--line)}header div{flex:1}h1{font-size:20px;font-weight:600}small{font-size:14px;color:var(--m)}
+.txt{color:var(--t);font-weight:600;padding:0 12px}
+#say{background:var(--card);border-bottom:1px solid var(--line);padding:4px 8px 4px 20px;display:flex;align-items:center;font-size:16px;color:var(--soft)}#say span{flex:1;padding:10px 0;overflow-wrap:anywhere}
+main{flex:1;overflow-y:auto;padding:8px 16px 14px;display:flex;flex-direction:column;gap:5px}
+main>p{color:var(--soft);padding:16px 4px;max-width:44ch}main h2{font-size:14px;font-weight:600;color:var(--m);text-align:center;padding:12px 0 6px}
+.emoji{font-size:96px;text-align:center;line-height:1.3;padding:24px 0 0}
+.pick{background:var(--raised);border-radius:8px;text-align:start;padding:0 16px;flex:none}
+.b{max-width:80%;align-self:flex-start;display:flex;flex-direction:column;align-items:flex-start}.b.out{align-self:flex-end;align-items:flex-end}
+.b>button{background:var(--raised);border-radius:16px;padding:9px 14px;line-height:24px;text-align:start;min-height:0;white-space:pre-wrap;overflow-wrap:anywhere}.b.out>button{background:var(--me)}.b img,.b video{display:block;max-width:240px;max-height:320px;border-radius:8px}.b time{font-size:14px;color:var(--m);padding:3px 4px 5px}.b.bad time{color:var(--warn)}
+.b em{font-style:normal;background:#29302F;border:2px solid #000;border-radius:14px;padding:2px 8px;font-size:16px;margin:-9px 10px 0}
+.re{display:flex;background:#29302F;border-radius:12px}.re button{width:56px;font-size:24px}
+form{display:flex;margin:10px 12px;background:#151919;border:1px solid #29302F;border-radius:8px}form input[type=text]{flex:1;padding:0 4px;outline:0}form:focus-within{border-color:var(--t)}label{width:56px;height:56px;display:grid;place-items:center;cursor:pointer;position:relative}label input{position:absolute;inset:0;opacity:0;width:100%}label:focus-within{outline:2px solid var(--t);outline-offset:-2px}
+[hidden]{display:none!important}::placeholder{color:var(--m);opacity:1}
+</style></head><body>
+<header><div><h1 id="who">Chat test</h1><small id="sub"></small></div><button class="txt" id="log" aria-pressed="false" hidden>Diary</button></header>
+<div id="say" role="status" hidden><span></span><button class="txt" id="here" hidden>Use here</button></div>
+<main id="main"></main>
+<button class="txt" id="read" hidden>Mark as read</button>
+<form id="f" hidden><label aria-label="Send a photo"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><input type="file" accept="image/*" id="photo"></label><input type="text" id="text" autocomplete="off" aria-label="Write a message" placeholder="Write a message"><button class="txt" id="send">Send</button></form>
+<script>{
+const $=i=>document.getElementById(i),main=$('main')
+const el=(t,c,s)=>{const e=document.createElement(t);if(c)e.className=c;if(s!=null)e.textContent=s;return e}
+const ask=async(p,b,raw)=>{const r=await fetch('api/'+p,b===undefined?{}:{method:'POST',headers:{'X-Chat-Test':'1'},body:raw?b:JSON.stringify(b)});const v=await r.json().catch(()=>({error:'The test did not answer ('+r.status+')'}));if(!r.ok)throw Error(v.error);return v}
+let st={},list=[],rev=-1,step='',open='',diary=false,err='',net='',busy=false
+const time=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),day=t=>new Date(t).toLocaleDateString([],{weekday:'long',day:'numeric',month:'long',year:'numeric'})
+const run=async(f)=>{if(busy)return;busy=true;err='';bar();try{await f();rev=-1}catch(e){err=e.message}busy=false;bar();tick()}
+function bar(){
+ const s=err||net||(st.step=='chat'||st.step=='pick'?!st.line?'Not connected to Google. Trying again.':!st.active?'Google Messages is open in another browser.':!st.phone?'Your phone is not answering.':'':'')
+ $('say').hidden=!s;$('say').firstChild.textContent=s;$('here').hidden=!!err||st.active!==false||!st.line
+ $('send').disabled=$('photo').disabled=busy;$('send').textContent=busy?'Wait':'Send'
+ $('who').textContent=st.name||'Chat test';$('sub').textContent=st.step!='chat'?'':st.typing?'Typing…':st.rcs?'RCS':'SMS'
+ $('log').hidden=!st.diary?.length;$('f').hidden=$('read').hidden=st.step!='chat'||diary
+}
+function bubble(m){
+ const b=el('div','b'+(m.mine?' out':'')+(m.how=='Not sent'?' bad':''))
+ if(open==m.id){const r=el('div','re');for(const e of['❤️','👍','😂','😮','😢']){const x=el('button','',e);x.ariaLabel='React with '+e;x.onclick=()=>{open='';run(()=>ask('react',{id:m.id,emoji:e}))};r.append(x)}b.append(r)}
+ const t=el('button');t.onclick=()=>{open=open==m.id?'':m.id;draw()}
+ for(const p of m.parts){if(p.text!=null){t.append(el('span','',p.text));continue}
+  const u='api/file/'+encodeURIComponent(m.id)+'/'+p.file,k=(p.mime||'').split('/')[0]
+  if(k=='image'){const i=el('img');i.src=u;i.alt='Photo';i.loading='lazy';t.append(i)}else if(k=='video'){const v=el('video');v.src=u;v.controls=true;v.preload='none';t.append(v)}else t.append(el('span','','File: '+(p.mime||'unknown')))}
+ if(!m.parts.length)t.append(el('span','','(this kind of message is not shown)'))
+ b.append(t);if(m.react.length)b.append(el('em','',m.react.join(' ')))
+ b.append(el('time','',[time(m.at),m.how,m.rcs?'':'SMS'].filter(Boolean).join(' · ')));return b
+}
+function draw(){
+ const end=main.scrollHeight-main.scrollTop-main.clientHeight<60,was=main.scrollHeight,at=main.scrollTop
+ main.replaceChildren()
+ if(diary){main.append(el('p','','What the test saw. No text of any message is kept here.'));for(const d of[...st.diary].reverse())main.append(el('div','',day(d.at*1e3)+', '+time(d.at*1e3)+': '+d.what));
+  if(st.step=='chat'||st.step=='pick'){const x=el('button','pick',$('log').dataset.sure?'Tap again to sign out and delete the sign-in':'Sign out');x.onclick=()=>{if(!$('log').dataset.sure){$('log').dataset.sure=1;draw()}else{delete $('log').dataset.sure;run(()=>ask('signout',{}))}};main.append(x)}return}
+ if(st.step=='out')main.append(el('p','','Not signed in. The sign-in window on your PC does this part.'),...(st.problem?[el('p','','The last try failed: '+st.problem)]:[]))
+ if(st.step=='pairing')main.append(...(st.emoji?[el('div','emoji',st.emoji),el('p','','Tap this emoji in Google Messages on your phone.')]:[el('p','','Asking your phone. Keep Google Messages open on it.')]))
+ if(st.step=='pick'){main.append(el('p','','Pick the one chat for this test. The others are not kept or shown.'));for(const c of list){const b=el('button','pick',c.name||'No name');b.onclick=()=>run(()=>ask('pick',{id:c.id}));main.append(b)}}
+ if(st.step=='chat'){
+  if(st.start)main.append(el('h2','','This is the first text'));else{const o=el('button','txt','Load older texts');o.onclick=()=>run(()=>ask('older',{}));main.append(o)}
+  let d='';for(const m of list){const n=day(m.at);if(n!=d)main.append(el('h2','',d=n));main.append(bubble(m))}
+  main.scrollTop=end?1e9:at+(at<60?main.scrollHeight-was:0)}
+}
+let ticking=false
+async function tick(){
+ if(ticking||document.hidden)return;ticking=true
+ try{net='';const s=await ask('state');const ch=s.rev!=rev||s.step!=step;st=s
+  if(ch){list=s.step=='chat'?await ask('messages'):s.step=='pick'?await ask('chats'):[];const first=step!=s.step;rev=s.rev;step=s.step;draw();if(first)main.scrollTop=1e9}
+ }catch(e){net=e.message}
+ bar();ticking=false
+}
+$('log').onclick=()=>{diary=!diary;delete $('log').dataset.sure;$('log').ariaPressed=diary;$('log').textContent=diary?'Back':'Diary';bar();draw();if(!diary)main.scrollTop=1e9}
+$('here').onclick=()=>run(()=>ask('here',{}))
+$('read').onclick=()=>run(()=>ask('read',{}))
+$('f').onsubmit=e=>{e.preventDefault();const v=$('text').value;if(v.trim())run(async()=>{await ask('send',{text:v});if($('text').value==v)$('text').value='';main.scrollTop=1e9})}
+$('photo').onchange=()=>{const p=$('photo').files[0];if(p)run(async()=>{try{await ask('photo',p,true)}finally{$('photo').value=''}})}
+document.addEventListener('visibilitychange',tick);tick();setInterval(tick,3000)
+}</script></body></html>
