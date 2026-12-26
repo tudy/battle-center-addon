@@ -1,0 +1,18 @@
+name: Chat test
+version: "0.0.1"
+slug: chat_test
+description: "Throwaway test: shows one Google Messages chat in full. Holds a Google sign-in, so remove it when the test ends."
+arch:
+  - amd64
+  - aarch64
+init: false
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8099
+panel_title: Chat test
+panel_icon: mdi:message-text-outline
+panel_admin: true
+# The Google sign-in never goes into a backup.
+backup_exclude:
+  - "*.json"
