@@ -26,6 +26,8 @@ func TestToday(t *testing.T) {
 		{"done", `"date":"2026-12-25","done":true`, "", ""},
 		{"ticked today, its row not moved yet", `"date":"2026-12-25","recurrence":"daily"`, "2026-12-25T08:00", ""},
 		{"a habit let go by", `"date":"2026-12-24","recurrence":"daily"`, "2026-12-23T08:00", "X  1"},
+		{"done yesterday in a routine, its row not moved", `"date":"2026-12-22","recurrence":"daily"`, "2026-12-24T08:00", "X  0"},
+		{"every third day, done in a routine", `"date":"2026-12-22","recurrence":"every:3"`, "2026-12-24T08:00", ""},
 		{"three times a week is never late", `"date":"2026-12-21","recurrence":"times:3"`, "2026-12-21T08:00 2026-12-22T08:00", "X  0"},
 		{"three times a week, all done", `"date":"2026-12-24","recurrence":"times:3"`, "2026-12-21T08:00 2026-12-22T08:00 2026-12-23T08:00", ""},
 		{"unknown repeat reads as none", `"date":"2026-12-25","recurrence":"moonly","done":true`, "", ""},
