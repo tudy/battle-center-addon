@@ -22,7 +22,7 @@
   padding:8px 12px;color:var(--rn-text);font:400 var(--fs)/1.3 var(--rn-font-body);cursor:pointer}
 #tt-search .hit:hover{background:var(--rn-highlight)}
 #tt-search .hit[aria-selected=true]{background:var(--picked)}
-#tt-search .hit[aria-selected=true]::before{content:"";position:absolute;left:0;top:calc(50% - 8px);width:3px;height:16px;border-radius:var(--rn-radius-chip);background:var(--rn-accent-text)}
+#tt-search .hit[aria-selected=true]::before{content:"";position:absolute;left:0;top:calc(50% - 8px);width:3px;height:16px;background:var(--rn-armor-mark)}
 #tt-search .hit:focus-visible{outline-offset:-2px}
 #tt-search .hit b{font-weight:500;display:block;overflow-wrap:anywhere}
 #tt-search .hit mark{background:none;color:var(--rn-accent-text);font-weight:600}

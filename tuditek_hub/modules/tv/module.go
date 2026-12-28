@@ -1,11 +1,13 @@
-// Package tv gives the TV its one answer (contract/tv): the routine that runs, today's tasks and the weather outside.
-// It holds no data and no rules of its own: the run is the routines module's, the tasks are the tasks module's.
+// Package tv gives the TV its one answer (contract/tv): the routine that runs, its workout, today's tasks and the weather outside.
+// It holds no data and no rules of its own: the run is the routines module's, the workout the workouts module's, the tasks the tasks module's.
 package tv
 
 import (
 	"encoding/json"
 	"math"
 	"net/http"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 	hubsync "github.com/tudy/tuditek-hub/core/sync"
 	"github.com/tudy/tuditek-hub/modules/routines"
 	"github.com/tudy/tuditek-hub/modules/tasks"
+	"github.com/tudy/tuditek-hub/modules/workouts"
 )
 
 const path = "/v1/tv/routine"
@@ -37,6 +40,16 @@ type Answer struct {
 	Run     *routines.Showing `json:"run"`
 	Tasks   []tasks.Due       `json:"tasks"`
 	Weather *Weather          `json:"weather"`
+	Workout *Workout          `json:"workout"`
+}
+
+// Workout is the run's workout while its step runs or is still to come: contract/workouts' answer, and what only a display needs.
+type Workout struct {
+	*workouts.Answer
+	Seconds int   `json:"seconds"` // the step's planned length
+	UpAt    int64 `json:"upAt"`    // when the step started, or is expected to
+	AtHome  *bool `json:"atHome"`  // nil when it can't be told
+	ahead   int   // planned seconds of the steps between the running one and it
 }
 
 // Routes serves GET /v1/tv/routine behind the hub's door. who says whose tasks the caller may see, as in GET /v1/tasks.
@@ -67,6 +80,9 @@ func Routes(mux *http.ServeMux, s *store.Store, h House, who func(*http.Request)
 		}
 		a := last
 		a.Now, a.Weather = now.UnixMilli(), outside(h)
+		if a.Workout != nil {
+			a.Workout = a.Workout.at(a.Now, a.Run, h)
+		}
 		return a, nil
 	}
 	mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
@@ -95,7 +111,71 @@ func read(s *store.Store, v hubsync.Viewer, now time.Time) (Answer, error) {
 		return Answer{}, err
 	}
 	due, err := tasks.Today(s, hubsync.VisibleTasks(v, raw), now, own)
-	return Answer{Run: run, Tasks: due}, err
+	if err != nil {
+		return Answer{}, err
+	}
+	w, err := workout(s, run, now.UnixMilli())
+	return Answer{Run: run, Tasks: due, Workout: w}, err
+}
+
+// workout is the run's workout as far as it only changes with a new row; at adds the rest.
+func workout(s *store.Store, run *routines.Showing, now int64) (*Workout, error) {
+	if run == nil {
+		return nil, nil
+	}
+	a, _, err := workouts.ForRun(s, run.ID, now)
+	if a == nil || err != nil {
+		return nil, err
+	}
+	left, _, _, err := routines.StepsLeft(s, run.ID)
+	if err != nil {
+		return nil, err
+	}
+	w := &Workout{Answer: a}
+	for i, st := range left {
+		if st.ID == a.StepID {
+			w.Seconds = st.Seconds
+			break
+		}
+		if i > 0 {
+			w.ahead += st.Seconds
+		}
+	}
+	return w, nil
+}
+
+// at is a copy of the kept workout as it is at now: a rest that is over is gone, and a late or paused step moves the time it is up.
+func (w Workout) at(now int64, run *routines.Showing, h House) *Workout {
+	w.UpAt, w.AtHome = run.StepStartedAt, atHome(h)
+	if !w.Running {
+		left := routines.Remaining(run.Steps[run.At].Seconds, run.ExtraSeconds, run.StepStartedAt, run.PausedSeconds, run.PausedAt, now)
+		w.UpAt = routines.ETA(now, left, w.ahead)
+	}
+	if w.Rest != nil && now >= w.Rest.EndsAt {
+		a := *w.Answer
+		a.Rest, w.Answer = nil, &a
+	}
+	return &w
+}
+
+// atHome says whether Home Assistant's person is at home, or nil when it can't be told. A run doesn't say whose it is,
+// so with several persons it is told only when they are all at home or all away.
+func atHome(h House) *bool {
+	ents, stale, _ := h.Entities()
+	var home []bool
+	for _, e := range ents {
+		if !strings.HasPrefix(e.EntityID, "person.") {
+			continue
+		}
+		if e.State == "unknown" || e.State == "unavailable" {
+			return nil
+		}
+		home = append(home, e.State == "home")
+	}
+	if stale || len(home) == 0 || slices.Contains(home, !home[0]) {
+		return nil
+	}
+	return &home[0]
 }
 
 // Open lets a page from another place ask for the TV's answer: the TV's app is a file on the TV, not a page of the hub.

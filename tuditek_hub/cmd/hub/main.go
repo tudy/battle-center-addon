@@ -42,6 +42,7 @@ import (
 	"github.com/tudy/tuditek-hub/modules/tasks"
 	"github.com/tudy/tuditek-hub/modules/triggers"
 	"github.com/tudy/tuditek-hub/modules/tv"
+	"github.com/tudy/tuditek-hub/modules/workouts"
 )
 
 const (
@@ -207,6 +208,7 @@ func wire(bg *background, c cfg, s *store.Store, reg, act *actions.Registry, dev
 	}()
 	mode.Routes(mux, s)
 	routines.Routes(mux, s, house)                               // UX3c: skipToday and the builder's pickers read the mirror
+	workouts.Routes(mux, s)                                      // WK1: a run's workout; its tables are checked on /v1/changes
 	tv.Routes(mux, s, house, func(r *http.Request) sync.Viewer { // the routine board on the TV; sees what a search by the same device sees
 		v := searchWho(devices, dir)(r)
 		return sync.Viewer{Person: v.Viewer, Sole: v.Sole, Household: v.All}

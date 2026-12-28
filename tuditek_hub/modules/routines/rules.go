@@ -43,6 +43,8 @@ type Step struct {
 	Breath *Breath  `json:"breath,omitempty"`
 	Auto   bool     `json:"auto,omitempty"` // move on at zero (rule 2)
 	Say    bool     `json:"say,omitempty"`  // the player reads the name aloud
+	// Workout is "next" or a workout day's id (contract/workouts rule 1). Missing: no workout, unless the note says so.
+	Workout string `json:"workout,omitempty"`
 }
 
 // Action is one entry of a step's actions. Args stays raw because the kind decides its shape.
