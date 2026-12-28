@@ -16,9 +16,9 @@
   main>*,.card,.alert>div{min-width:0}
   #view{display:grid;gap:24px}
   .rn-btn.sm{min-height:var(--ctl-low);min-width:var(--ctl-low)}
-  h2.sec{font-size:var(--fs);margin:0 0 8px;font-weight:600;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-  h2.sec small{font-size:var(--fs-3);font-weight:400;color:var(--rn-text-muted)}
-  .card,.sticker,.tile,.rn-btn.room{background:var(--rn-card);border:1px solid var(--rn-line);border-radius:var(--rn-radius-panel)}
+  h2.sec{font:500 24px/1.25 var(--rn-font-display);margin:0 0 8px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  h2.sec small{font-family:var(--rn-font-body);font-size:var(--fs-3);font-weight:400;color:var(--rn-text-muted)}
+  .card,.sticker,.tile,.rn-btn.room{background:var(--plate);border:0;border-radius:var(--rn-radius-panel)}
   .mode-chip{justify-self:start}
   .muted{color:var(--rn-text-muted);margin:0}
   .list{display:grid;gap:8px}
@@ -32,8 +32,8 @@
   /* alerts: a card that needs you is lit; the main button is the first action of the first card */
   .alert{grid-template-columns:auto minmax(0,1fr);gap:4px 14px;border-color:var(--rn-glow-ember-edge);background:var(--rn-glow-ember-face)}
   .alert.live{border-color:var(--rn-glow-accent-edge);background:var(--rn-glow-accent-face)}
-  .alert.plain{border-color:var(--rn-line);background:var(--rn-card)}
-  .alert .big{grid-row:1/3;font-size:28px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums;color:var(--rn-attention-text);min-width:64px}
+  .alert.plain{background:var(--plate)}
+  .alert .big{grid-row:1/3;font-family:var(--rn-font-display);font-size:28px;font-weight:500;line-height:1.2;font-variant-numeric:tabular-nums;color:var(--rn-attention-text);min-width:64px}
   .alert.live .big{color:var(--rn-accent-text)}
   .alert.plain .big{color:var(--rn-text-muted)}
   .alert .lbl{font-size:14px;color:var(--rn-text-muted)}
@@ -43,33 +43,33 @@
   .rooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
   .rooms .empty{grid-column:1/-1}
   .rn-btn.room{flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:4px;min-height:104px;padding:14px 16px;text-align:left;font-size:var(--fs)}
-  .rn-btn.room:hover{background:var(--rn-highlight)}
+  .rn-btn.room:hover{background:linear-gradient(var(--rn-pc-hover) 0 0),var(--plate)}
   .room span{font-size:var(--fs-2);font-weight:400;color:var(--rn-text-muted)}
-  .rn-btn.room.on{background:var(--picked)}
-  .room.on span{color:var(--rn-accent-text)}
+  .rn-btn.room.on{background:radial-gradient(90% 90% at 70% 10%,color-mix(in srgb,var(--rn-rust) 75%,transparent),color-mix(in srgb,var(--rn-rust) 28%,transparent)) border-box}
+  .room.on span{color:var(--rn-text)}
   .bar{height:4px;width:100%;background:var(--rn-raised-high);margin-top:auto;border-radius:var(--rn-radius-chip);overflow:hidden}
   .bar i{display:block;height:100%;background:var(--rn-meter)}
   .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
   .tile{display:flex;flex-direction:column;gap:6px;padding:14px 16px}
-  .tile .v{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+  .tile .v{font-family:var(--rn-font-display);font-size:24px;font-weight:500;font-variant-numeric:tabular-nums}
   .tile.bad .v{color:var(--rn-attention-text)}
   .tile .r{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
   .tile .muted{font-size:var(--fs-2)}
   /* the switcher: a sheet from the bottom on a phone, a centred box on a wide screen */
   #sheet{position:fixed;inset:0;z-index:30;display:grid;align-items:end;justify-items:center}
   #sheet .scrim{position:absolute;inset:0;background:rgba(0,0,0,.6)}
-  .sheet-box{position:relative;width:100%;box-sizing:border-box;max-width:620px;max-height:92vh;overflow:auto;background:var(--rn-card);border:1px solid var(--rn-raised-high);border-radius:var(--rn-radius-sheet) var(--rn-radius-sheet) 0 0;padding:0 0 8px}
+  .sheet-box{position:relative;width:100%;box-sizing:border-box;max-width:620px;max-height:92vh;overflow:auto;background:var(--float);border:1px solid var(--rn-pc-float-edge);border-radius:var(--rn-radius-sheet) var(--rn-radius-sheet) 0 0;padding:0 0 8px}
   @media (min-width:800px){#sheet{align-items:center}.sheet-box{border-radius:var(--rn-radius-panel)}}
   .sh-hd{display:flex;align-items:center;justify-content:space-between;padding:12px 12px 4px 20px}
-  .sh-hd h2{margin:0;font-size:18px;font-weight:600}
+  .sh-hd h2{margin:0;font:500 24px/1.25 var(--rn-font-display)}
   .x56{padding:0;font-size:22px}
   .modes{display:grid;gap:4px;padding:8px}
   .md{display:grid;grid-template-columns:1fr auto;gap:2px 12px;text-align:left;min-height:72px;padding:12px 16px;background:none;color:inherit;border:0;border-radius:var(--rn-radius-control);font:inherit;cursor:pointer}
-  .md:hover{background:var(--rn-highlight)}
+  .md:hover{background:var(--rn-pc-hover)}
   .md small{grid-column:1}
   .md em{font-style:normal;grid-row:1/3;grid-column:2;align-self:center;font-size:var(--fs-2);color:var(--rn-accent-text)}
   /* the undo bar */
-  #toast{position:fixed;left:12px;right:12px;bottom:16px;z-index:30;display:flex;align-items:center;gap:12px;padding:10px 12px 10px 16px;background:var(--rn-card);border:1px solid var(--rn-raised-high);border-radius:var(--rn-radius-panel)}
+  #toast{position:fixed;left:12px;right:12px;bottom:16px;z-index:30;display:flex;align-items:center;gap:12px;padding:10px 12px 10px 16px;background:var(--float);border:1px solid var(--rn-pc-float-edge);border-radius:var(--rn-radius-panel)}
   #toast.bad{border-color:var(--rn-glow-ember-edge)}
   #toast .rn-btn{margin-left:auto}
   @media (min-width:800px){#toast{left:auto;right:24px;width:420px}}

@@ -1,36 +1,42 @@
-/* The shared parts of every hub page (FN12): letters, buttons, fields, picked marks and the shell around them, as in Utilties'
-   docs/mockups/finish-2026-12/README.md. Every page loads this file before its own. Ronin roles only.
+/* The shared parts of every hub page: letters, buttons, fields, plates, picked marks and the shell around them, in Ronin Armor
+   (tuditek-ronin docs/armor.md; no light follows the pointer). Every page loads this file before its own. Ronin roles only.
    Two sizes: a finger (56 px controls, 18 px text), and a mouse or the Utilties window (32 px controls, 15 px text). */
 @font-face{font-family:"Geist";src:url(/ronin/fonts/geist-latin-wght-normal.woff2) format("woff2");font-weight:100 900;font-display:block}
+@font-face{font-family:"Big Shoulders Display";src:url(/ronin/fonts/big-shoulders-display-latin-500.woff2) format("woff2");font-weight:500;font-display:block}
 @font-face{font-family:"Geist Mono";src:url(/ronin/fonts/geist-mono-latin-wght-normal.woff2) format("woff2");font-weight:100 900;font-display:block}
-:root{--ctl:56px;--ctl-low:48px;--ctl-in:56px;--ctl-pad:16px;--fs:18px;--fs-ctl:18px;--fs-2:16px;--fs-3:14px;--h1:32px;--tick:28px;--row-y:14px;--page:1100px;
-  --picked:linear-gradient(90deg,var(--rn-select),var(--rn-select-end));
-  --go:linear-gradient(180deg,var(--rn-accent),var(--rn-accent-pressed));--go-hover:linear-gradient(180deg,var(--rn-accent-hover),var(--rn-accent-dim));
-  --wash:radial-gradient(760px 300px at 0 -40px,var(--rn-wash),transparent 72%) 0 0/560px 180px no-repeat}
-html.embed{--ctl:32px;--ctl-low:28px;--ctl-in:28px;--ctl-pad:12px;--fs:15px;--fs-ctl:14px;--fs-2:14px;--h1:28px;--tick:18px;--row-y:10px;
-  /* the window's own light, moved by where Utilties puts the page (84 across, 54 down), so its edge does not show */
-  --wash:radial-gradient(760px 300px at -84px -94px,var(--rn-wash),transparent 72%) 0 0/476px 126px no-repeat}
-@media (min-width:720px) and (pointer:fine){:root{--ctl:32px;--ctl-low:28px;--ctl-in:28px;--ctl-pad:12px;--fs:15px;--fs-ctl:14px;--fs-2:14px;--h1:28px;--tick:18px;--row-y:10px}}
+:root{--ctl:56px;--ctl-low:48px;--ctl-in:56px;--ctl-pad:16px;--fs:18px;--fs-ctl:18px;--fs-2:16px;--fs-3:14px;--h1:40px;--tick:28px;--row-y:14px;--page:1100px;
+  /* what a plate is made of: glass with a hair of light on its level edges; what floats is solid */
+  --plate:linear-gradient(90deg,var(--rn-armor-rim)) 0 0/100% 1px no-repeat border-box,linear-gradient(90deg,var(--rn-armor-rim)) 0 100%/100% 1px no-repeat border-box,linear-gradient(var(--rn-armor-glass)) border-box;
+  --float:linear-gradient(var(--rn-pc-float)) border-box;
+  --mark:var(--rn-armor-mark);
+  --thumb:0 0 30% 30%/0 0 40% 40%;
+  --visor:0 0 var(--rn-pc-cut-visor) var(--rn-pc-cut-visor)/0 0 100% 100%; /* a button: level top and bottom, the lower corners come in */
+  --picked:linear-gradient(90deg,var(--rn-pc-picked));
+  --go:linear-gradient(var(--rn-armor-main));--go-hover:linear-gradient(var(--rn-pc-main-hover))}
+/* every corner is a straight cut; a browser that cannot cut keeps square corners, never round ones */
+*,*::before,*::after{corner-shape:bevel}
+@supports (corner-shape:bevel){:root{--rn-radius-panel:var(--rn-chamfer-panel);--rn-radius-control:var(--rn-pc-cut);--rn-radius-chip:var(--rn-pc-cut-small);--rn-radius-sheet:var(--rn-chamfer-panel)}}
+html.embed{--ctl:32px;--ctl-low:28px;--ctl-in:28px;--ctl-pad:12px;--fs:15px;--fs-ctl:14px;--fs-2:14px;--tick:18px;--row-y:10px}
+@media (min-width:720px) and (pointer:fine){:root{--ctl:32px;--ctl-low:28px;--ctl-in:28px;--ctl-pad:12px;--fs:15px;--fs-ctl:14px;--fs-2:14px;--tick:18px;--row-y:10px}}
 
 [hidden]{display:none!important}
-body{margin:0;min-height:100vh;background:var(--wash),var(--rn-surface);color:var(--rn-text);font-family:var(--rn-font-body);font-size:var(--fs);line-height:1.45}
-h1,.rn-title{margin:0;font:600 var(--h1)/1.2 var(--rn-font-display);letter-spacing:-.5px;overflow-wrap:anywhere}
+body{margin:0;min-height:100vh;background:var(--rn-surface);color:var(--rn-text);font-family:var(--rn-font-body);font-size:var(--fs);line-height:1.45}
+/* tall letters: page names, section heads, clocks and big numbers only, never under 20 px */
+h1,.rn-title{margin:0;font:500 var(--h1)/1.2 var(--rn-font-display);letter-spacing:.005em;overflow-wrap:anywhere}
 :where(a){color:var(--rn-accent-text)}
 .rn-wordmark i{font-size:14px;color:var(--rn-accent-text)} /* the wordmark sets 7.5 px by default; nothing under 14 px here, and green words take accent-text */
 .rn-label{font:500 14px/1.3 var(--rn-font-body);letter-spacing:0;text-transform:none}
 
 /* three buttons: main (.primary, .go), plain, quiet; danger is a plain button with red words */
 .rn-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;box-sizing:border-box;min-height:var(--ctl);min-width:var(--ctl);padding:0 var(--ctl-pad);
-  clip-path:none;border:0;border-radius:var(--rn-radius-control);background:var(--rn-raised);color:var(--rn-text);font:500 var(--fs-ctl)/1.2 var(--rn-font-body);
+  clip-path:none;border:0;border-radius:var(--visor);background:linear-gradient(var(--rn-pc-button));color:var(--rn-text);font:500 var(--fs-ctl)/1.2 var(--rn-font-body);
   text-decoration:none;cursor:pointer;transition:background-color var(--rn-fast) ease,color var(--rn-fast) ease}
-.rn-btn:hover{background:var(--rn-raised-high)}
-.rn-btn:is(.primary,.go){background:var(--go);color:var(--rn-on-accent);font-weight:500;box-shadow:inset 0 1px 0 var(--rn-button-light)}
+.rn-btn:hover{background:linear-gradient(var(--rn-pc-button-hover))}
+.rn-btn:is(.primary,.go){background:var(--go);color:var(--rn-on-accent);font-weight:500}
 .rn-btn:is(.primary,.go):hover,.rn-btn:is(.primary,.go):active{background:var(--go-hover)}
-.rn-btn:is(.quiet,.ghost){background:none;color:var(--rn-text-muted)}
-.rn-btn:is(.quiet,.ghost):hover{background:var(--rn-raised);color:var(--rn-text)}
+.rn-btn:is(.quiet,.ghost){background:none;color:var(--rn-text-muted);border-radius:var(--rn-radius-control)}
+.rn-btn:is(.quiet,.ghost):hover{background:var(--rn-pc-hover-part);color:var(--rn-text)}
 .rn-btn.danger,.rn-btn.danger:hover{color:color-mix(in srgb,var(--rn-danger) 85%,white);font-weight:500}
-.rn-btn.danger{background:var(--rn-raised)}
-.rn-btn.danger:hover{background:var(--rn-raised-high)}
 .rn-btn[aria-pressed=true]{background:var(--rn-choice)}
 .rn-btn:disabled{opacity:.4;cursor:default}
 .rn-btn:active:not(:disabled){transform:translateY(1px)}
@@ -41,19 +47,19 @@ h1,.rn-title{margin:0;font:600 var(--h1)/1.2 var(--rn-font-display);letter-spaci
 
 /* a row of choices: a field with one filled choice, which slides (nav.js) */
 .choices{display:inline-flex;gap:2px;padding:2px;box-sizing:border-box;border-radius:var(--rn-radius-control);background:var(--rn-field)}
-.choices .rn-btn{min-height:var(--ctl-in);isolation:isolate;background:none;color:var(--rn-text-muted)}
+.choices .rn-btn{min-height:var(--ctl-in);isolation:isolate;background:none;border-radius:var(--rn-radius-control);color:var(--rn-text-muted)}
 .choices .rn-btn:not(:disabled):hover{color:var(--rn-text)}
 .choices .rn-btn[aria-pressed=true]{color:var(--rn-text)}
-.choices .rn-btn[aria-pressed=true]::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:var(--rn-radius-control);background:var(--rn-choice)}
+.choices .rn-btn[aria-pressed=true]::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:var(--rn-radius-control);background:linear-gradient(var(--mark) 0 0) 50% 100%/calc(100% - 16px) 2px no-repeat,var(--rn-choice)}
 
 /* picked: one fill and the visor bar, in every rail, list and set of cards */
 .pick{position:relative}
 .pick:is([aria-pressed=true],[aria-checked=true]){background:var(--picked)}
-.pick:is([aria-pressed=true],[aria-checked=true])::after{content:"";position:absolute;left:0;top:calc(50% - 8px);width:3px;height:16px;border-radius:var(--rn-radius-chip);background:var(--rn-accent-text)}
+.pick:is([aria-pressed=true],[aria-checked=true])::after{content:"";position:absolute;left:0;top:calc(50% - 8px);width:3px;height:16px;background:var(--mark)}
 
 /* fields, ticks and sliders */
 :where(input:not([type=checkbox],[type=range]),select,textarea),.rn-field{box-sizing:border-box;width:100%;min-height:var(--ctl);height:auto;padding:0 12px;clip-path:none;
-  border:1px solid var(--rn-edge);border-radius:var(--rn-radius-control);background:var(--rn-field);color:var(--rn-text);font:400 var(--fs-ctl)/1.4 var(--rn-font-body);color-scheme:dark}
+  border:1px solid var(--rn-edge);border-radius:var(--rn-radius-control);background:var(--rn-pc-field);color:var(--rn-text);font:400 var(--fs-ctl)/1.4 var(--rn-font-body);color-scheme:dark}
 :where(textarea){padding:10px 12px;resize:vertical}
 ::placeholder{color:var(--rn-text-muted);opacity:1}
 input[type=checkbox],.box{appearance:none;flex:none;display:inline-block;box-sizing:border-box;width:var(--tick);height:var(--tick);min-height:0;margin:0;padding:0;border:1px solid var(--rn-edge);
@@ -62,10 +68,10 @@ input[type=checkbox]:checked,.box.on{border-color:var(--rn-switch-on);background
 .field{display:grid;gap:6px}
 .field>span{font-size:var(--fs-2);color:var(--rn-text-muted)}
 .rn-range{height:4px;background:var(--rn-raised-high)}
-.rn-range::-webkit-slider-thumb{width:16px;height:16px;box-shadow:none}
+.rn-range::-webkit-slider-thumb{width:16px;height:18px;border-radius:var(--thumb);box-shadow:none}
 
-/* panels rest on black with no edge of their own; a chip is a small plain label */
-.rn-panel{clip-path:none;background:var(--rn-card);border:1px solid var(--rn-line);border-radius:var(--rn-radius-panel)}
+/* one plate per area; a chip is a small plain label */
+.rn-panel{clip-path:none;background:var(--plate);border:0;border-radius:var(--rn-radius-panel)}
 .rn-chip{clip-path:none;box-sizing:border-box;height:auto;min-height:32px;padding:0 10px;border-radius:var(--rn-radius-control);background:var(--rn-raised);color:var(--rn-text);font:500 var(--fs-3)/1.3 var(--rn-font-body)}
 .rn-chip.on{background:var(--rn-choice);color:var(--rn-text)}
 .card{padding:16px 20px;display:grid;gap:10px}
@@ -75,19 +81,19 @@ input[type=checkbox]:checked,.box.on{border-color:var(--rn-switch-on);background
 .empty{margin:0;color:var(--rn-text-muted)}
 .skel{height:64px;border-radius:var(--rn-radius-control);background:linear-gradient(90deg,var(--rn-card),var(--rn-raised),var(--rn-card)) 0 0/200% 100%;animation:tt-skel 1.4s linear infinite}
 @keyframes tt-skel{to{background-position:-200% 0}}
-.undo{display:flex;align-items:center;justify-content:space-between;gap:12px;box-sizing:border-box;padding:10px 12px 10px 16px;border:1px solid var(--rn-raised-high);border-radius:var(--rn-radius-panel);background:var(--rn-card)}
+.undo{display:flex;align-items:center;justify-content:space-between;gap:12px;box-sizing:border-box;padding:10px 12px 10px 16px;border:1px solid var(--rn-pc-float-edge);border-radius:var(--rn-radius-panel);background:var(--float)}
 
 /* the shell: rail with logo and pages on the left, bottom bar on a phone. Links stay 56 px tall so a thumb and the nav test still hit them */
 .tt-nav{position:fixed;z-index:20;display:flex;justify-content:space-around;gap:2px;left:0;right:0;bottom:0;isolation:isolate;
-  padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--rn-card);border-top:1px solid var(--rn-line)}
+  padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--rn-surface);border-top:1px solid var(--rn-line)}
 .tt-nav .tt-logo{display:none}
 .tt-nav a{position:relative;flex:1;display:flex;align-items:center;justify-content:center;min-height:56px;min-width:56px;box-sizing:border-box;padding:0 7px;
   border-radius:var(--rn-radius-control);color:var(--rn-text-muted);font:500 14px/1.2 var(--rn-font-body);text-decoration:none;white-space:nowrap}
 .tt-nav a:hover,.tt-nav a[aria-current=page]{color:var(--rn-text)}
 .tt-nav a::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:var(--rn-radius-control)}
-.tt-nav a:hover::before{background:var(--rn-raised)}
+.tt-nav a:hover::before{background:var(--rn-pc-hover-part)}
 .tt-nav a[aria-current=page]::before{background:var(--picked)}
-.tt-nav a[aria-current=page]::after{content:"";position:absolute;left:0;top:calc(50% - 8px);width:3px;height:16px;border-radius:var(--rn-radius-chip);background:var(--rn-accent-text)}
+.tt-nav a[aria-current=page]::after{content:"";position:absolute;left:0;top:calc(50% - 8px);width:3px;height:16px;background:var(--mark)}
 body.tt-has-nav{padding-bottom:88px}
 /* on a phone the undo bars of the House and Routines pages float above the bottom bar instead of under it */
 @media (max-width:719px){body.tt-has-nav #toast,body.tt-has-nav .undo{bottom:96px}

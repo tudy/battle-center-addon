@@ -5,10 +5,10 @@ main{max-width:var(--page);padding:16px 16px 32px;display:grid;gap:20px}
 .top,.head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .meta{margin:0;color:var(--rn-text-muted);font-size:var(--fs-3)}
 .rows,.messages{list-style:none;margin:0;padding:0;display:grid}
-.rows{padding:6px;background:var(--rn-card);border:1px solid var(--rn-line);border-radius:var(--rn-radius-panel)}
+.rows{padding:6px;border:0;border-radius:var(--rn-radius-panel);background:var(--plate)}
 .rows:empty{display:none}
 .row{position:relative;padding:var(--row-y) 8px var(--row-y) 24px;display:flex;align-items:center;gap:8px;border-radius:var(--rn-radius-control);transition:background-color var(--rn-fast) ease}
-.row:hover{background:var(--rn-highlight)}
+.row:hover{background:var(--rn-pc-hover)}
 /* unread: a green dot and brighter words, as in Postal */
 .row.new::before{content:"";position:absolute;left:10px;top:calc(var(--row-y) + var(--fs)*.725 - 3px);width:6px;height:6px;border-radius:var(--rn-radius-chip);background:var(--rn-edge-lit)}
 .row-open{flex:1;min-width:0;min-height:var(--ctl);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-content:center;text-align:left;background:none;border:0;border-radius:var(--rn-radius-control);color:inherit;font:inherit;padding:0;cursor:pointer}
@@ -25,7 +25,7 @@ main{max-width:var(--page);padding:16px 16px 32px;display:grid;gap:20px}
 #star-thread{padding:0 var(--ctl-pad);font-size:var(--fs-ctl)}
 #thread-view{display:grid;gap:14px;max-width:720px}
 .messages{gap:8px}
-.msg{padding:10px 14px;max-width:86%;justify-self:start;display:grid;gap:4px;background:var(--rn-raised);border-radius:var(--rn-radius-panel);box-sizing:border-box;overflow-wrap:anywhere;white-space:pre-wrap}
+.msg{padding:10px 14px;max-width:86%;justify-self:start;display:grid;gap:4px;background:var(--plate);border-radius:var(--rn-radius-panel);box-sizing:border-box;overflow-wrap:anywhere;white-space:pre-wrap}
 .msg.me{justify-self:end;background:var(--rn-choice)}
 .who,.msg small{font-size:var(--fs-3);color:var(--rn-text-soft);display:block}
 .older{justify-self:center}

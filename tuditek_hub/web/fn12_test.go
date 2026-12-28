@@ -27,14 +27,15 @@ func file(t *testing.T, name string) string {
 	return string(b)
 }
 
-func TestHubPagesTakePhthalo(t *testing.T) {
-	if !strings.Contains(text(t, "ronin/tokens.css"), "Phthalo alone, as :root") {
-		t.Error("web/ronin/tokens.css is not the base phthalo")
+// PA7: the base changed from phthalo to Ronin Armor, 27 Dec 2026.
+func TestHubPagesTakeArmor(t *testing.T) {
+	if !strings.Contains(text(t, "ronin/tokens.css"), "Ronin Armor") {
+		t.Error("web/ronin/tokens.css is not the base armor")
 	}
-	for _, f := range []string{"geist-latin-wght-normal.woff2", "geist-mono-latin-wght-normal.woff2", "OFL-Geist.txt"} {
+	for _, f := range []string{"geist-latin-wght-normal.woff2", "geist-mono-latin-wght-normal.woff2", "OFL-Geist.txt", "big-shoulders-display-latin-500.woff2", "OFL-BigShoulders.txt"} {
 		text(t, "ronin/fonts/"+f)
 	}
-	for _, f := range []string{"geist-latin-wght-normal.woff2", "geist-mono-latin-wght-normal.woff2"} {
+	for _, f := range []string{"geist-latin-wght-normal.woff2", "geist-mono-latin-wght-normal.woff2", "big-shoulders-display-latin-500.woff2"} {
 		if !strings.Contains(text(t, "shell.css"), "/ronin/fonts/"+f) {
 			t.Errorf("shell.css does not load %s", f)
 		}

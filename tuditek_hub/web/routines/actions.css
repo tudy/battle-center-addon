@@ -8,7 +8,7 @@
 .chip-btn::after{content:" ×";color:var(--rn-text-muted)}
 .acts-add{justify-self:start}
 .acts-undo{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.picker{display:grid;gap:12px;padding:12px 16px;border:1px solid var(--rn-raised-high);border-radius:var(--rn-radius-panel);background:var(--rn-card)}
+.picker{display:grid;gap:12px;padding:12px 16px;border:0;border-radius:var(--rn-radius-panel);background:var(--plate)}
 .kinds{display:flex;flex-wrap:wrap;gap:8px}
 .form{display:grid;gap:10px}
 .picker-foot{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}

@@ -1,6 +1,7 @@
 package routines
 
 import (
+	"slices"
 	"time"
 
 	"github.com/tudy/tuditek-hub/core/store"
@@ -80,6 +81,41 @@ func Show(s *store.Store, now time.Time) (*Showing, error) {
 	}
 	out.GoalAt = run.StartedAt + int64(seconds)*1000
 	return out, nil
+}
+
+// StepsLeft is a run's steps that are not over, in the run's order, and the id of the running one. A run that is over has none.
+// ok is false when there is no such run.
+func StepsLeft(s *store.Store, runID string) (left []Step, running string, ok bool, err error) {
+	sn, err := read(s)
+	if err != nil {
+		return nil, "", false, err
+	}
+	i := slices.IndexFunc(sn.runs, func(r Run) bool { return r.ID == runID })
+	if i < 0 {
+		return nil, "", false, nil
+	}
+	run := &sn.runs[i]
+	kept := keptPlan(sn, run)
+	at := indexOfStep(kept, run.CurrentStepID)
+	if run.FinishedAt != nil || run.Abandoned || at < 0 {
+		return nil, "", true, nil
+	}
+	past, err := load[StepRun](s, "step_runs")
+	if err != nil {
+		return nil, "", false, err
+	}
+	over := map[string]bool{} // a step still to come can be skipped ahead of its turn (rule 4)
+	for _, p := range past {
+		if p.RunID == runID {
+			over[p.StepID] = true
+		}
+	}
+	for j, st := range kept[at:] {
+		if j == 0 || !over[st.ID] {
+			left = append(left, st)
+		}
+	}
+	return left, kept[at].ID, true, nil
 }
 
 // TaskIDs is the habits that routines tick when they finish.
