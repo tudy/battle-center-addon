@@ -17,6 +17,9 @@ const logLimit = 50
 func Cards(s *store.Store) cards.Source {
 	return func(now time.Time) []cards.Card {
 		sn, err := read(s)
+		if err == nil {
+			sn, err = sn.withToday(s, now)
+		}
 		if err != nil {
 			return nil // a read error leaves the module's cards out rather than blanking the screens
 		}
@@ -42,7 +45,7 @@ func todayCard(sn snapshot, now time.Time) cards.Card {
 	day := isoDay(now)
 	for _, r := range sn.routines {
 		total := 0
-		for _, st := range sn.stepsFor(r.ID) {
+		for _, st := range lasting(sn.stepsFor(r.ID), sn.today) {
 			total += st.Seconds
 		}
 		for _, sc := range sn.schedulesFor(r.ID) {
@@ -110,24 +113,11 @@ func logCards(sn snapshot, now time.Time) []cards.Card {
 	return out
 }
 
-// plannedFor is the run's fitted plan: the steps kept for its available time, as currentAt fits them.
-// shortcut: repeats currentAt's available-time rule, move both into one helper when module.go is next changed.
+// plannedFor is the seconds of the run's fitted plan.
 func plannedFor(sn snapshot, r Run) int {
-	steps := sn.stepsFor(r.RoutineID)
-	avail := 0
-	for _, st := range steps {
-		avail += st.Seconds
-	}
-	if r.AvailableSeconds != nil {
-		avail = *r.AvailableSeconds
-	} else if r.LeaveByAt != nil {
-		avail = secondsBetween(r.StartedAt, *r.LeaveByAt)
-	}
 	total := 0
-	for _, f := range Fit(steps, avail).Steps {
-		if !f.Dropped {
-			total += f.Seconds
-		}
+	for _, st := range keptPlan(sn, &r) {
+		total += st.Seconds
 	}
 	return total
 }

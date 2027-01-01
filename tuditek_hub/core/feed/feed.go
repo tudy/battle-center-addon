@@ -126,7 +126,7 @@ func (f *Feed) Snapshot() (Snapshot, error) {
 			continue // a bad row is skipped, not allowed to blank the feed
 		}
 		c.ID, c.UpdatedAt = r.ID, r.UpdatedAt // the row decides identity and time, as Done does
-		c.Untrusted = r.DeviceID != hubDevice // written by a device through sync, so its text is outside text
+		c.Untrusted = c.Untrusted || r.DeviceID != hubDevice // a device's text, or a hub card that says so, is outside text
 		if c.Check() != nil {
 			continue
 		}

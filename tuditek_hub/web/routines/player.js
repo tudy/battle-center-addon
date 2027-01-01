@@ -488,7 +488,7 @@
   function resumeOrStart(entry, current) {
     // An unfinished run of this routine, started in the last 6 hours, carries on instead of starting a second one.
     const run = current;
-    plan(entry.routine.id, run.availableSeconds != null ? { availableSeconds: run.availableSeconds } : { leaveByAt: run.leaveByAt, now: run.startedAt })
+    plan(entry.routine.id, run.availableSeconds != null ? { availableSeconds: run.availableSeconds, runId: run.id } : { leaveByAt: run.leaveByAt, now: run.startedAt, runId: run.id })
       .then(res => {
         const kept = res.steps.filter(p => !p.dropped).map(p => {
           const s = session.byId[p.id];
@@ -508,7 +508,9 @@
     panel.append($el('p', 'pl-status', 'The hub did not answer. Check the hub is running, then try again.'), btn('Try again', () => start(entry)));
   }
 
-  function start(entry) {
+  function start(given) {
+    // A Workout step lasts as long as its day does today (contract/workouts rule 13).
+    const entry = { ...given, steps: (given.steps || []).map(s => ({ ...s, seconds: given.lengths?.[s.id] ?? s.seconds })) };
     open(entry);
     const frame = sheetFrame('Start ' + entry.routine.name, session.close);
     frame.append($el('p', 'pl-status', 'Loading…'));

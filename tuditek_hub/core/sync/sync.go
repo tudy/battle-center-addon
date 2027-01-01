@@ -56,7 +56,15 @@ func haAuth(haURL string) func(string) bool {
 }
 
 // hubOnly are tables only the hub writes (sources: the PC queue and its cards); a device's sync batch cannot write them.
+// It can read them; the liveOnly ones it cannot.
 var hubOnly = map[string]bool{"pc_queue": true, "source_cards": true}
+
+// liveOnly are the tables of modules/things. They have their own calls with their own rules on who may see them, so a sync
+// batch neither writes nor reads them, and the shadow's copy leaves them out: both ports use the live store.
+var liveOnly = map[string]bool{"things": true, "thing_places": true, "thing_reminders": true}
+
+// LiveOnly says whether a table stays in the live store and out of every sync.
+func LiveOnly(table string) bool { return liveOnly[table] }
 
 // Routes registers the three sync routes on mux and returns the guarded handler to serve.
 // Every request needs a live device key, the shared token (while it is switched on), or a token Home Assistant accepts (if haURL is set).
@@ -99,7 +107,7 @@ func Routes(mux *http.ServeMux, s *store.Store, token, haURL string, devices *au
 		}
 		owner := viewer(r.Header.Get("Authorization")).owner()
 		for i, c := range body.Changes {
-			if hubOnly[c.Table] {
+			if hubOnly[c.Table] || LiveOnly(c.Table) {
 				http.Error(w, c.Table+" is written by the hub only", 403) // HB21: the PC queue and cards come from the hub's own door
 				return
 			}
@@ -123,7 +131,7 @@ func Routes(mux *http.ServeMux, s *store.Store, token, haURL string, devices *au
 		cs, seq, err := s.Since(since)
 		out := cs[:0]
 		for _, c := range cs {
-			if c.Table != "meta" { // the hub's own bookkeeping (e.g. meta/imported) never goes to the apps
+			if c.Table != "meta" && !LiveOnly(c.Table) { // the hub's own bookkeeping (e.g. meta/imported) never goes to the apps
 				out = append(out, c)
 			}
 		}

@@ -4,8 +4,8 @@
 (function () {
   if (document.getElementById('tt-search')) return;
   const KEY = 'hubKey';
-  const LABEL = { tasks: 'Tasks', routines: 'Routines', boards: 'Boards', notes: 'Notes', shares: 'Shared', inbox: 'Messages', log: 'Log' };
-  const HINT = 'Search tasks, routines, boards, notes, messages and the Log.';
+  const LABEL = { tasks: 'Tasks', things: 'Things', routines: 'Routines', boards: 'Boards', notes: 'Notes', shares: 'Shared', inbox: 'Messages', log: 'Log' };
+  const HINT = 'Search tasks, things, routines, boards, notes, messages and the Log.';
   const CSS = `
 #tt-search{padding:20px 40px 0}
 #tt-search .ts-bar{display:flex;align-items:center;gap:14px}

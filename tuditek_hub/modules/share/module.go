@@ -172,7 +172,11 @@ type errBad string
 
 func (e errBad) Error() string { return string(e) }
 
-var errTooLarge = errors.New("file is larger than 50 MB")
+// ErrTooLarge is a file past the limit; ErrNoFile is one that isn't in the folder.
+var (
+	ErrTooLarge = errors.New("file is too large")
+	ErrNoFile   = errors.New("no such file")
+)
 
 // api holds what the routes share. mu serialises filing and the rate counts.
 type api struct {
@@ -217,7 +221,7 @@ func writeErr(w http.ResponseWriter, err error) {
 	var big *http.MaxBytesError
 	var bad errBad
 	switch {
-	case errors.Is(err, errTooLarge), errors.As(err, &big):
+	case errors.Is(err, ErrTooLarge), errors.As(err, &big):
 		http.Error(w, "file is larger than 50 MB", http.StatusRequestEntityTooLarge)
 	case errors.As(err, &bad):
 		http.Error(w, string(bad), http.StatusUnprocessableEntity)
@@ -263,49 +267,55 @@ func (h *headBuf) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// upload is a file kept under its SHA-256.
-type upload struct {
-	sha  string
-	mime string
-	size int64
+// Upload is a file kept under its SHA-256. Mime is sniffed from its bytes.
+type Upload struct {
+	SHA  string
+	Mime string
+	Size int64
 }
 
-// receive streams a file into the files folder, hashing and sniffing it on the way. Nothing is opened or run.
-func (a *api) receive(src io.Reader) (upload, error) {
-	if err := os.MkdirAll(a.files, 0o700); err != nil {
-		return upload{}, err
+// Receive streams a file into the files folder, hashing and sniffing it on the way. Nothing is opened or run.
+// A file past limit is ErrTooLarge. check, if set, sees the finished temporary file; its error refuses it before it is kept.
+func Receive(files string, limit int64, src io.Reader, check func(tmp string, up Upload) error) (Upload, error) {
+	if err := os.MkdirAll(files, 0o700); err != nil {
+		return Upload{}, err
 	}
-	tmp, err := os.CreateTemp(a.files, "up-*")
+	tmp, err := os.CreateTemp(files, "up-*")
 	if err != nil {
-		return upload{}, err
+		return Upload{}, err
 	}
 	defer os.Remove(tmp.Name())
 	h := sha256.New()
 	head := &headBuf{}
-	n, err := io.Copy(io.MultiWriter(tmp, h, head), io.LimitReader(src, a.limit+1))
+	n, err := io.Copy(io.MultiWriter(tmp, h, head), io.LimitReader(src, limit+1))
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
-		return upload{}, err
+		return Upload{}, err
 	}
-	if n > a.limit {
-		return upload{}, errTooLarge
+	if n > limit {
+		return Upload{}, ErrTooLarge
 	}
-	sha := hex.EncodeToString(h.Sum(nil))
-	final := filepath.Join(a.files, sha)
-	if _, err := os.Stat(final); err != nil {
-		if err := os.Rename(tmp.Name(), final); err != nil {
-			return upload{}, err
+	up := Upload{SHA: hex.EncodeToString(h.Sum(nil)), Mime: http.DetectContentType(head.b), Size: n}
+	if check != nil {
+		if err := check(tmp.Name(), up); err != nil {
+			return Upload{}, err
 		}
 	}
-	return upload{sha: sha, mime: http.DetectContentType(head.b), size: n}, nil
+	final := filepath.Join(files, up.SHA)
+	if _, err := os.Stat(final); err != nil {
+		if err := os.Rename(tmp.Name(), final); err != nil {
+			return Upload{}, err
+		}
+	}
+	return up, nil
 }
 
 // incoming is a share as it arrived: its parts, and the file if one came with it.
 type incoming struct {
 	in   Input
-	file *upload
+	file *Upload
 }
 
 func (a *api) read(r *http.Request) (incoming, error) {
@@ -353,7 +363,7 @@ func (a *api) readMultipart(r *http.Request) (incoming, error) {
 	out.in.Text, out.in.Subject, out.in.URL = fields["text"], fields["subject"], fields["url"]
 	if out.file != nil {
 		out.in.Kind = "file"
-		if inlineTypes[out.file.mime] {
+		if inlineTypes[out.file.Mime] {
 			out.in.Kind = "image"
 		}
 		return out, nil
@@ -370,7 +380,7 @@ func (a *api) readMultipart(r *http.Request) (incoming, error) {
 func (a *api) part(out *incoming, part *multipart.Part, fields map[string]string) error {
 	defer part.Close()
 	if part.FormName() == "file" && part.FileName() != "" {
-		up, err := a.receive(part)
+		up, err := Receive(a.files, a.limit, part, nil)
 		if err != nil {
 			return err
 		}
@@ -408,8 +418,8 @@ func (a *api) post(w http.ResponseWriter, r *http.Request) {
 	sh := Share{ID: newID(), Kind: in.Kind, Text: in.Text, Subject: in.Subject, URL: nilPtr(CleanURL(raw)),
 		Device: c.Device, At: now, Status: "waiting", Owner: owner, Untrusted: true}
 	if f := got.file; f != nil {
-		ref := "sha256:" + f.sha
-		sh.FileName, sh.FileSize, sh.Mime, sh.FileRef = &in.FileName, &f.size, &f.mime, &ref
+		ref := "sha256:" + f.SHA
+		sh.FileName, sh.FileSize, sh.Mime, sh.FileRef = &in.FileName, &f.Size, &f.Mime, &ref
 		in.Kind = got.in.Kind
 	}
 	sh.Suggestion = Route(in, a.boardNames(owner))
@@ -579,7 +589,7 @@ func (a *api) dismiss(w http.ResponseWriter, r *http.Request) {
 	reply(w, map[string]any{"status": "dismissed"})
 }
 
-// getFile serves a file to its owner only: attachment unless it is a PNG, JPEG, WebP or GIF, sniffed from its bytes.
+// getFile serves a file to its owner only.
 func (a *api) getFile(w http.ResponseWriter, r *http.Request) {
 	c := a.who(r)
 	sha := r.PathValue("sha256")
@@ -597,23 +607,30 @@ func (a *api) getFile(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	f, err := os.Open(filepath.Join(a.files, sha))
-	if err != nil {
+	if err := Serve(w, a.files, sha, name); errors.Is(err, ErrNoFile) {
 		http.NotFound(w, r)
-		return
+	} else if err != nil {
+		writeErr(w, err)
+	}
+}
+
+// Serve writes the file kept in files under sha: an attachment unless it is a PNG, JPEG, WebP or GIF, sniffed from its bytes.
+// Who may have it is the caller's to check. After an error nothing was written.
+func Serve(w http.ResponseWriter, files, sha, name string) error {
+	f, err := os.Open(filepath.Join(files, sha))
+	if err != nil {
+		return ErrNoFile
 	}
 	defer f.Close()
 	st, err := f.Stat()
 	if err != nil {
-		writeErr(w, err)
-		return
+		return err
 	}
 	head := make([]byte, 512)
 	n, _ := io.ReadFull(f, head)
 	typ := http.DetectContentType(head[:n])
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		writeErr(w, err)
-		return
+		return err
 	}
 	disp := "attachment"
 	if inlineTypes[typ] {
@@ -627,6 +644,7 @@ func (a *api) getFile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", mime.FormatMediaType(disp, map[string]string{"filename": name}))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	_, _ = io.Copy(w, f)
+	return nil
 }
 
 // ownedName says whether the caller has a share or note that holds this file, and the share's file name.

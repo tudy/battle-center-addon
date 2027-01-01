@@ -40,6 +40,7 @@ import (
 	"github.com/tudy/tuditek-hub/modules/routines"
 	"github.com/tudy/tuditek-hub/modules/share"
 	"github.com/tudy/tuditek-hub/modules/tasks"
+	"github.com/tudy/tuditek-hub/modules/things"
 	"github.com/tudy/tuditek-hub/modules/triggers"
 	"github.com/tudy/tuditek-hub/modules/tv"
 	"github.com/tudy/tuditek-hub/modules/workouts"
@@ -112,7 +113,13 @@ func newHub(parent context.Context, c cfg) (*hub, error) {
 		h.rec = replay.New(filepath.Join(filepath.Dir(c.DB), "replay"), m.TimeZone, home.Recorded)
 		m.Subscribe(h.rec.Line)
 	}
-	h.handler, h.fd = wire(h.bg, onPort(c, env("HUB_PORT", "8097")), s, reg, reg, devices, dir, m, key, nil)
+	th := things.New(s, filesFolder(c))                     // OW2: the live store on both ports, so the shadow gets the same one
+	treg, tmux := actions.NewRegistry(), http.NewServeMux() // OW4: a card's buttons act on the live store on both ports
+	th.Register(treg)
+	actions.Routes(tmux, s, treg).Caller = keyName(devices)
+	tacts := sync.Routes(tmux, s, c.Token, c.HAURL, devices, dir)
+	h.handler, h.fd = wire(h.bg, onPort(c, env("HUB_PORT", "8097")), s, th, tacts, reg, reg, devices, dir, m, key, nil)
+	feeds := []*feed.Feed{h.fd}
 	if c.ShadowPort != "" {
 		// The shadow keeps its copy in memory, so no plain copy of the data is written to disk.
 		ss, err := store.OpenStore(":memory:")
@@ -133,13 +140,24 @@ func newHub(parent context.Context, c cfg) (*hub, error) {
 			}
 			return time.Local
 		}
-		sh, sfd := wire(h.bg, onPort(c, c.ShadowPort), ss, sreg, sreg.Shadow(), devices, dir, m, key, func(mux *http.ServeMux) { diff.Routes(mux, dl, zone) })
+		sh, sfd := wire(h.bg, onPort(c, c.ShadowPort), ss, th, tacts, sreg, sreg.Shadow(), devices, dir, m, key, func(mux *http.ServeMux) { diff.Routes(mux, dl, zone) })
+		feeds = append(feeds, sfd)
 		h.shadow = shadow.New(s, ss)
 		h.shadowHandler = sh
 		if m != nil {
 			diff.Watch(m, liveAlerts, houseAlerts, dl, sfd)
 		}
 	}
+	h.bg.wait.Add(1) // OW4: the morning reminders, once for both ports
+	go func() {
+		defer h.bg.wait.Done()
+		th.Remind(h.bg.ctx, func() *time.Location {
+			if m != nil {
+				return m.TimeZone()
+			}
+			return time.Local
+		}, feeds...)
+	}()
 	return h, nil
 }
 
@@ -177,7 +195,7 @@ func onPort(c cfg, port string) cfg {
 	return c
 }
 
-func wire(bg *background, c cfg, s *store.Store, reg, act *actions.Registry, devices *auth.Devices, dir *people.Directory, m *mirror.Mirror, key []byte, extra func(*http.ServeMux)) (http.Handler, *feed.Feed) {
+func wire(bg *background, c cfg, s *store.Store, th *things.Module, thingActs http.Handler, reg, act *actions.Registry, devices *auth.Devices, dir *people.Directory, m *mirror.Mirror, key []byte, extra func(*http.ServeMux)) (http.Handler, *feed.Feed) {
 	mux := http.NewServeMux()
 	door := actions.Routes(mux, s, act)
 	door.Caller = keyName(devices) // HB21: a device key may only act as its own device
@@ -218,22 +236,27 @@ func wire(bg *background, c cfg, s *store.Store, reg, act *actions.Registry, dev
 	}
 	boards.Routes(mux, s, devices, dir, fd) // stage 2b boards calls and refresh runs, behind the device-key door
 	// SR1 one search box, behind the device-key door
-	search.Routes(mux, search.New(s, fd, append(search.CoreSources(), boards.SearchSource(), inbox.SearchSource(key))...), searchWho(devices, dir))
+	search.Routes(mux, search.New(s, fd, append(search.CoreSources(), boards.SearchSource(), inbox.SearchSource(key), th.SearchSource())...), searchWho(devices, dir))
 	src := sources.New(s, fd) // PC cards and desk actions (PM0)
 	src.Caller = keyName(devices)
 	src.Register(reg, cardReg)
 	src.Routes(mux)
 	inbox.Routes(mux, s, fd, inboxWho(devices, dir), inbox.Settings{KeepDays: keepDays}, key)
-	share.Routes(mux, s, shareWho(devices, dir), filepath.Join(filepath.Dir(c.DB), "files"), boards.ShareRowAdder(s)) // SH1 share-in; files a board row
+	share.Routes(mux, s, shareWho(devices, dir), filesFolder(c), boards.ShareRowAdder(s)) // SH1 share-in; files a board row
+	things.Routes(mux, th, thingsWho(devices, dir))
 	if extra != nil {
 		extra(mux) // before sync.Routes guards the mux
 	}
 	auth.Routes(mux, devices, c.Token) // enrol and revoke devices; the setup token is the owner's
 	pair := auth.NewPairing(devices, dir, strings.Fields(c.PairHosts))
-	pair.Routes(mux)                                                                                                 // QR1, BCX6h: codes say whose device they make; the claim itself is answered before the guard
-	h := webview.Wrap(tv.Open(pair.Wrap(tasks.Watch(sync.Routes(mux, s, c.Token, c.HAURL, devices, dir), s, door)))) // the page is public; the data is not
+	pair.Routes(mux) // QR1, BCX6h: codes say whose device they make; the claim itself is answered before the guard
+	guarded := th.Door(thingsWho(devices, dir), thingActs, sync.Routes(mux, s, c.Token, c.HAURL, devices, dir))
+	h := webview.Wrap(tv.Open(pair.Wrap(tasks.Watch(guarded, s, door)))) // the page is public; the data is not
 	return h, fd
 }
+
+// filesFolder is where uploads are kept: shares and things share it, each file once.
+func filesFolder(c cfg) string { return filepath.Join(filepath.Dir(c.DB), "files") }
 
 // houseSource is the house GET /v1/home draws: the Home Assistant mirror, or with no token an empty one that stays stale.
 func houseSource(m *mirror.Mirror) home.Source {
@@ -248,15 +271,30 @@ func keyName(devices *auth.Devices) func(*http.Request) (string, bool) {
 	return func(r *http.Request) (string, bool) { return devices.Name(auth.Bearer(r)) }
 }
 
-// searchWho says who searches: the person behind a live device key, else the household (sees every item, as sync does).
-func searchWho(devices *auth.Devices, dir *people.Directory) func(*http.Request) search.Viewer {
-	return func(r *http.Request) search.Viewer {
+// thingsWho says who asks for things: a device key and its person, else the owner (the setup token or a Home Assistant sign-in).
+func thingsWho(devices *auth.Devices, dir *people.Directory) things.Who {
+	return func(r *http.Request) things.Caller {
+		c := things.Caller{Key: "setup", People: len(dir.List())}
 		if id, ok := devices.Who(auth.Bearer(r)); ok {
-			if p, ok := dir.ByDevice(id); ok { // a key with no person is the owner's own device (SC1)
-				return search.Viewer{Viewer: p.ID, Sole: dir.Sole()}
+			p, _ := dir.ByDevice(id)
+			c.Key, c.Person = "device", p.ID
+			if devices.ReadOnly(auth.Bearer(r)) {
+				c.Key = "readonly"
 			}
 		}
-		return search.Viewer{All: true}
+		return c
+	}
+}
+
+// searchWho says who searches: the person behind a live device key, else the household (sees every item, as sync does).
+// A device that may not open Things is a House one to search: it finds all but things (contract/search rule 4).
+func searchWho(devices *auth.Devices, dir *people.Directory) func(*http.Request) search.Viewer {
+	return func(r *http.Request) search.Viewer {
+		c := thingsWho(devices, dir)(r)
+		if c.Person != "" { // a key with no person is the owner's own device (SC1)
+			return search.Viewer{Viewer: c.Person, Sole: c.People == 1}
+		}
+		return search.Viewer{All: true, House: !things.MayOpen(c)}
 	}
 }
 
@@ -316,6 +354,24 @@ func newKey(path string) int {
 	return 0
 }
 
+// restore puts a backup into an empty data folder (docs/things/RESTORE.md). It returns the exit code.
+func restore(backupDir, keyPath, dataDir string) int {
+	key, err := crypt.LoadKey(keyPath, dataDir)
+	if err != nil {
+		log.Printf("restore: key: %v", err)
+		return 1
+	}
+	used, files, err := sweep.Restore(backupDir, dataDir, key)
+	if used != "" {
+		log.Printf("restored %s and %d files into %s", used, files, dataDir)
+	}
+	if err != nil {
+		log.Printf("restore: %v", err)
+		return 1
+	}
+	return 0
+}
+
 // daily is the one timer's job: the backup check, the shadow refresh and the inbox sweep.
 func (h *hub) daily() {
 	now := time.Now()
@@ -347,6 +403,9 @@ func (h *hub) daily() {
 func main() {
 	if len(os.Args) == 3 && os.Args[1] == "-newkey" {
 		os.Exit(newKey(os.Args[2])) // run.sh on first start
+	}
+	if len(os.Args) == 5 && os.Args[1] == "-restore" {
+		os.Exit(restore(os.Args[2], os.Args[3], os.Args[4]))
 	}
 	var opts struct {
 		Token     string `json:"token"`

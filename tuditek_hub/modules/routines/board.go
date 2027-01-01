@@ -84,25 +84,25 @@ func Show(s *store.Store, now time.Time) (*Showing, error) {
 }
 
 // StepsLeft is a run's steps that are not over, in the run's order, and the id of the running one. A run that is over has none.
-// ok is false when there is no such run.
-func StepsLeft(s *store.Store, runID string) (left []Step, running string, ok bool, err error) {
+// run is nil when there is no such run.
+func StepsLeft(s *store.Store, runID string) (left []Step, running string, run *Run, err error) {
 	sn, err := read(s)
 	if err != nil {
-		return nil, "", false, err
+		return nil, "", nil, err
 	}
 	i := slices.IndexFunc(sn.runs, func(r Run) bool { return r.ID == runID })
 	if i < 0 {
-		return nil, "", false, nil
+		return nil, "", nil, nil
 	}
-	run := &sn.runs[i]
+	run = &sn.runs[i]
 	kept := keptPlan(sn, run)
 	at := indexOfStep(kept, run.CurrentStepID)
 	if run.FinishedAt != nil || run.Abandoned || at < 0 {
-		return nil, "", true, nil
+		return nil, "", run, nil
 	}
 	past, err := load[StepRun](s, "step_runs")
 	if err != nil {
-		return nil, "", false, err
+		return nil, "", nil, err
 	}
 	over := map[string]bool{} // a step still to come can be skipped ahead of its turn (rule 4)
 	for _, p := range past {
@@ -115,7 +115,7 @@ func StepsLeft(s *store.Store, runID string) (left []Step, running string, ok bo
 			left = append(left, st)
 		}
 	}
-	return left, kept[at].ID, true, nil
+	return left, kept[at].ID, run, nil
 }
 
 // TaskIDs is the habits that routines tick when they finish.

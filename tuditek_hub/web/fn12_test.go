@@ -44,7 +44,7 @@ func TestHubPagesTakeArmor(t *testing.T) {
 
 // One sheet draws every button, field and picked mark, so no page can fall behind the others.
 func TestEveryPageLoadsTheSharedParts(t *testing.T) {
-	for _, p := range []string{"index.html", "routines/index.html", "inbox/index.html", "boards/index.html", "home/index.html", "pair/index.html", "share/index.html"} {
+	for _, p := range []string{"index.html", "routines/index.html", "inbox/index.html", "boards/index.html", "home/index.html", "pair/index.html", "share/index.html", "things/index.html"} {
 		s := text(t, p)
 		if !strings.Contains(s, `<link rel="stylesheet" href="/shell.css">`) {
 			t.Errorf("%s does not load shell.css", p)
