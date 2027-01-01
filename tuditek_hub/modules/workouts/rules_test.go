@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/tudy/tuditek-hub/core/store"
+	"github.com/tudy/tuditek-hub/modules/routines"
 )
 
 // suite is contract/workouts/cases.json, which every copy of the rules must pass. Each group decodes its own fields.
@@ -24,8 +26,11 @@ func suite(t *testing.T) map[string]json.RawMessage {
 }
 
 type kase struct {
-	Name       string
-	Step       struct{ Note, Workout string }
+	Name string
+	Step struct {
+		Note, Workout       string
+		Seconds, MinSeconds int
+	}
 	Which      string
 	Days       []Day
 	Workouts   []Workout
@@ -43,14 +48,27 @@ type kase struct {
 	Changes    []store.Change
 	Table      string
 	Row        json.RawMessage
-	Expect     json.RawMessage
+	// From version 2.
+	Plans       []Plan
+	On          On
+	Date        string
+	Plan        []Planned
+	Load        string
+	Day         *Day
+	Place       string
+	Short       bool
+	Removed     []string
+	RestSeconds int
+	Known       []Exercise
+	SetSeconds  int
+	Expect      json.RawMessage
 }
 
 func TestRulesPassSharedCases(t *testing.T) {
 	groups := map[string]func(k kase) any{
 		"workoutOf": func(k kase) any { return orNil(WorkoutOf(k.Step.Workout, k.Step.Note)) },
-		"nextDay":   func(k kase) any { return orNil(NextDay(k.Days, k.Workouts)) },
-		"dayFor":    func(k kase) any { return orNil(DayFor(k.Which, k.Days, k.Workouts)) },
+		"nextDay":   func(k kase) any { return orNil(NextDay(k.Days, k.Workouts, k.Plans, k.On)) },
+		"dayFor":    func(k kase) any { return orNil(DayFor(k.Which, k.Days, k.Workouts, k.Plans, k.On)) },
 		"today":     func(k kase) any { return Today(k.Exercises, k.Sets) },
 		"upNext":    func(k kase) any { return UpNext(k.Exercises, k.Sets) },
 		"history": func(k kase) any {
@@ -64,13 +82,29 @@ func TestRulesPassSharedCases(t *testing.T) {
 			}
 			return out
 		},
-		"start":   func(k kase) any { return Start(k.Number, k.Today, k.Last) },
-		"best":    func(k kase) any { return Best(k.Sets) },
-		"bestYet": func(k kase) any { return BestYet(k.Set, k.Today, k.Earlier) },
-		"beaten":  func(k kase) any { return Beaten(k.Today, k.Last) },
+		"start":   func(k kase) any { return Start(k.Number, k.Today, k.Last, Entry{Plan: k.Plan}) },
+		"best":    func(k kase) any { return Best(k.Sets, k.Load) },
+		"bestYet": func(k kase) any { return BestYet(k.Set, k.Today, k.Earlier, k.Load) },
+		"beaten":  func(k kase) any { return Beaten(k.Today, k.Last, k.Load) },
 		"rest":    func(k kase) any { return RestNow(k.Sets, k.Now) },
 		"valid":   func(k kase) any { return Valid(k.Table, k.Row) },
-		"merge":   nil, // below, in every order
+		"weekOf": func(k kase) any {
+			p, week := WeekOf(k.Plans, k.Date)
+			if p == nil {
+				return nil
+			}
+			return map[string]any{"planId": p.ID, "week": week}
+		},
+		"dayList": func(k kase) any {
+			return withoutSkipped(DayList(*k.Day, k.Place, k.Short, func(id string) bool { return slices.Contains(k.Removed, id) }))
+		},
+		"lengthOf": func(k kase) any {
+			st := routines.Lasting(routines.Step{Seconds: k.Step.Seconds, MinSeconds: k.Step.MinSeconds}, LengthOf(k.Day, k.Short, k.Step.Seconds))
+			return map[string]int{"seconds": st.Seconds, "minSeconds": st.MinSeconds}
+		},
+		"restAfter": func(k kase) any { return RestAfter(k.ExerciseID, k.Number, k.Exercises, k.Sets, k.RestSeconds) },
+		"addsUp":    func(k kase) any { return AddsUp(k.Exercises, k.Known, k.SetSeconds) },
+		"merge":     nil, // below, in every order
 	}
 	for name, raw := range suite(t) {
 		if name == "version" {
@@ -100,6 +134,17 @@ func TestRulesPassSharedCases(t *testing.T) {
 			})
 		}
 	}
+}
+
+// withoutSkipped drops the field a day's list doesn't have.
+func withoutSkipped(es []Entry) any {
+	b, _ := json.Marshal(es)
+	var out []map[string]any
+	json.Unmarshal(b, &out)
+	for _, e := range out {
+		delete(e, "skipped")
+	}
+	return out
 }
 
 func orNil(s string) any {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"time"
 
@@ -40,6 +41,7 @@ type snapshot struct {
 	schedules []Schedule
 	runs      []Run
 	starts    []Start
+	today     map[string]int // step id: how long a Workout step lasts if started now; filled by withToday
 }
 
 func read(s *store.Store) (snapshot, error) {
@@ -82,6 +84,38 @@ func (sn snapshot) stepsFor(id string) []Step {
 	return out
 }
 
+// Lengths gives the seconds of the Workout steps among steps for a run that starts at now, on date, by step id.
+// The workouts module sets it: it knows the days, and it already imports this package.
+var Lengths = func(s *store.Store, steps []Step, date string, now int64) (map[string]int, error) { return nil, nil }
+
+// withToday is the snapshot with the lengths of a run that starts at now, in now's own zone.
+func (sn snapshot) withToday(s *store.Store, now time.Time) (snapshot, error) {
+	var err error
+	sn.today, err = Lengths(s, sn.steps, now.Format(time.DateOnly), now.UnixMilli())
+	return sn, err
+}
+
+// Lasting is a step with another length. Its shortest length stays, unless that was the whole step or is now longer than it.
+func Lasting(st Step, seconds int) Step {
+	if st.MinSeconds >= st.Seconds || st.MinSeconds > seconds {
+		st.MinSeconds = seconds
+	}
+	st.Seconds = seconds
+	return st
+}
+
+// lasting gives each step the length lengths has for it.
+func lasting(steps []Step, lengths map[string]int) []Step {
+	out := []Step{}
+	for _, st := range steps {
+		if n, ok := lengths[st.ID]; ok {
+			st = Lasting(st, n)
+		}
+		out = append(out, st)
+	}
+	return out
+}
+
 func (sn snapshot) schedulesFor(id string) []Schedule {
 	out := []Schedule{}
 	for _, sc := range sn.schedules {
@@ -112,6 +146,8 @@ type routineView struct {
 	LastRun   *Run       `json:"lastRun"`
 	Starts    []Start    `json:"starts"`    // UX3c: the routine_starts rows, not deleted
 	SkipToday bool       `json:"skipToday"` // UX3c: rule 3's holiday test now
+	// Lengths is the runs row's lengths for a run that starts now.
+	Lengths map[string]int `json:"lengths,omitempty"`
 }
 
 // views builds GET /v1/routines. calState gives the mirror state of a calendar entity ("" when missing).
@@ -124,7 +160,13 @@ func views(sn snapshot, calState func(string) string) []routineView {
 				starts = append(starts, st)
 			}
 		}
-		out = append(out, routineView{Routine: r, Steps: sn.stepsFor(r.ID), Schedules: sn.schedulesFor(r.ID), LastRun: sn.lastRun(r.ID),
+		lengths := map[string]int{}
+		for _, st := range sn.stepsFor(r.ID) {
+			if n, ok := sn.today[st.ID]; ok {
+				lengths[st.ID] = n
+			}
+		}
+		out = append(out, routineView{Routine: r, Lengths: lengths, Steps: sn.stepsFor(r.ID), Schedules: sn.schedulesFor(r.ID), LastRun: sn.lastRun(r.ID),
 			Starts: starts, SkipToday: r.SkipCalendar != nil && calState(*r.SkipCalendar) == "on"})
 	}
 	return out
@@ -162,7 +204,7 @@ func currentRun(sn snapshot, now int64) *Run {
 // keptPlan is a run's plan in the run's order (rule 7): its routine's steps, optional ones Fit dropped, each with its planned seconds.
 // The plan is Fit again from the run's available seconds (or its leave-by time, from the start).
 func keptPlan(sn snapshot, run *Run) []Step {
-	steps := sn.stepsFor(run.RoutineID)
+	steps := lasting(sn.stepsFor(run.RoutineID), run.Lengths)
 	avail := 0
 	for _, st := range steps {
 		avail += st.Seconds
@@ -231,6 +273,7 @@ type planBody struct {
 	AvailableSeconds *int   `json:"availableSeconds"`
 	LeaveByAt        *int64 `json:"leaveByAt"`
 	Now              *int64 `json:"now"`
+	RunID            string `json:"runId"` // the run it is for, with its own lengths; missing: one that starts now
 }
 
 // Routes serves GET /v1/routines, GET /v1/routines/current and POST /v1/routines/{id}/plan on mux.
@@ -245,8 +288,19 @@ func Routes(mux *http.ServeMux, s *store.Store, h House) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(v)
 	}
-	mux.HandleFunc("GET /v1/routines", func(w http.ResponseWriter, r *http.Request) {
+	today := func() (snapshot, error) {
 		sn, err := read(s)
+		if err != nil {
+			return sn, err
+		}
+		now := time.Now()
+		if z, ok := h.(interface{ TimeZone() *time.Location }); ok {
+			now = now.In(z.TimeZone())
+		}
+		return sn.withToday(s, now)
+	}
+	mux.HandleFunc("GET /v1/routines", func(w http.ResponseWriter, r *http.Request) {
+		sn, err := today()
 		reply(w, views(sn, calendarState(h)), err)
 	})
 	mux.HandleFunc("GET /v1/routines/sources", func(w http.ResponseWriter, r *http.Request) {
@@ -257,7 +311,7 @@ func Routes(mux *http.ServeMux, s *store.Store, h House) {
 		reply(w, currentAt(sn, time.Now().UnixMilli()), err)
 	})
 	mux.HandleFunc("POST /v1/routines/{id}/plan", func(w http.ResponseWriter, r *http.Request) {
-		sn, err := read(s)
+		sn, err := today()
 		if err != nil {
 			http.Error(w, err.Error(), 500)
 			return
@@ -282,6 +336,15 @@ func Routes(mux *http.ServeMux, s *store.Store, h House) {
 			http.Error(w, "plan needs availableSeconds, or leaveByAt and now", 400)
 			return
 		}
-		reply(w, Fit(sn.stepsFor(id), avail), nil)
+		lengths := sn.today
+		if b.RunID != "" {
+			i := slices.IndexFunc(sn.runs, func(r Run) bool { return r.ID == b.RunID && r.RoutineID == id })
+			if i < 0 {
+				http.Error(w, "no such run", 404)
+				return
+			}
+			lengths = sn.runs[i].Lengths
+		}
+		reply(w, Fit(lasting(sn.stepsFor(id), lengths), avail), nil)
 	})
 }

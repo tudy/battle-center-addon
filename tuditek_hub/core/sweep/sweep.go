@@ -5,6 +5,7 @@ package sweep
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -62,7 +63,7 @@ func Check(storePath, backupDir string, key []byte, now time.Time) error {
 	return nil
 }
 
-// Sweep runs Check and reports the result into Now: a failure posts an item, a pass clears one left by an earlier failure.
+// Sweep runs Check, backs up the files and reports the result into Now: a failure posts an item, a pass clears one left by an earlier failure.
 func Sweep(f *feed.Feed, storePath, backupDir string, key []byte, now time.Time) error {
 	err := Check(storePath, backupDir, key, now)
 	if err == nil {
@@ -70,7 +71,9 @@ func Sweep(f *feed.Feed, storePath, backupDir string, key []byte, now time.Time)
 			err = fmt.Errorf("prune old backups: %w", perr)
 		}
 	}
-	if rerr := record(backupDir, now, err); rerr != nil && err == nil {
+	files, ferr := keepFiles(storePath, backupDir, key, now) // after the rows, so no row in the backup names a file it lacks
+	err = errors.Join(err, ferr)
+	if rerr := record(backupDir, now, files, err); rerr != nil && err == nil {
 		err = rerr // a hub that cannot write its health note is not backing up either
 	}
 	if err != nil {

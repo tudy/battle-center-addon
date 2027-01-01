@@ -25,48 +25,27 @@
     <button id="retry" class="rn-btn" type="button" hidden>Try again</button>
   </section>
 
-  <section id="list-view" aria-labelledby="list-title" hidden>
-    <div class="head">
-      <h1 id="list-title" class="rn-title">Routines</h1>
-      <button id="new" class="rn-btn primary" type="button">New routine</button>
-    </div>
-    <p id="notice" class="notice" role="alert" hidden></p>
-    <p id="empty" class="empty" hidden>No routines yet.</p>
-    <ul id="routines" class="rows"></ul>
-  </section>
+  <div id="notice" class="unsent" role="alert" hidden>
+    <p id="notice-text" class="notice"></p>
+    <button id="send" class="rn-btn" type="button">Send now</button>
+  </div>
 
-  <section id="editor" aria-labelledby="ed-title" hidden>
-    <h1 id="ed-title" class="rn-title">New routine</h1>
-    <label class="field"><span>Name</span><input id="ed-name" aria-label="Name" maxlength="40" autocomplete="off"></label>
-
-    <div class="steps-head"><h2>Steps</h2><span id="total">0 min</span></div>
-    <ol id="steps" class="steps"></ol>
-    <button id="add-step" class="rn-btn" type="button">+ Add step</button>
-
-    <fieldset class="sched">
-      <legend>Schedule</legend>
-      <label class="field"><span>Time</span><input id="sch-time" aria-label="Time" type="time"></label>
-      <div id="days" class="days" role="group" aria-label="Weekdays"></div>
-      <label class="check"><input id="sch-alarm" type="checkbox"> Alarm instead of a notification</label>
-    </fieldset>
-
-    <label class="field"><span>Leave by</span><input id="leave" aria-label="Leave by" type="time"></label>
-    <label class="field"><span>Linked habit</span><select id="habit" aria-label="Linked habit"></select></label>
-
-    <p id="form-error" class="notice" role="alert" hidden></p>
-    <div class="bottom">
-      <button id="cancel" class="rn-btn" type="button">Back</button>
-      <button id="save" class="rn-btn primary" type="button">Save</button>
-    </div>
-  </section>
-
-  <div id="undo" class="undo" role="status" hidden>
-    <span id="undo-text"></span>
-    <button id="undo-btn" class="rn-btn primary" type="button">Undo</button>
+  <div id="page" hidden>
+    <section id="list" aria-label="Your routines" data-scroll></section>
+    <section id="mid" aria-label="The routine" data-scroll></section>
+    <section id="side" aria-label="Settings" data-scroll></section>
   </div>
 </main>
+<div id="undo" class="undo" role="status" hidden>
+  <span id="undo-text"></span>
+  <button id="undo-btn" class="rn-btn" type="button">Undo</button>
+</div>
+<script src="/routines/icons.js"></script>
+<script src="/routines/book.js"></script>
+<script src="/routines/parts.js"></script>
 <script src="/routines/actions.js"></script>
 <script src="/routines/player.js"></script>
+<script src="/routines/liftz.js"></script>
 <script src="/routines/builder.js"></script>
 <script src="/ronin/nav.js" defer></script>
 </body>

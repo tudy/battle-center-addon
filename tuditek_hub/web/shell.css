@@ -36,6 +36,8 @@ h1,.rn-title{margin:0;font:500 var(--h1)/1.2 var(--rn-font-display);letter-spaci
 .rn-btn:is(.primary,.go):hover,.rn-btn:is(.primary,.go):active{background:var(--go-hover)}
 .rn-btn:is(.quiet,.ghost){background:none;color:var(--rn-text-muted);border-radius:var(--rn-radius-control)}
 .rn-btn:is(.quiet,.ghost):hover{background:var(--rn-pc-hover-part);color:var(--rn-text)}
+.rn-btn.danger{background:linear-gradient(var(--rn-pc-button))} /* not the filled one of components.css: red words on red */
+.rn-btn.danger:hover{background:linear-gradient(var(--rn-pc-button-hover))}
 .rn-btn.danger,.rn-btn.danger:hover{color:color-mix(in srgb,var(--rn-danger) 85%,white);font-weight:500}
 .rn-btn[aria-pressed=true]{background:var(--rn-choice)}
 .rn-btn:disabled{opacity:.4;cursor:default}

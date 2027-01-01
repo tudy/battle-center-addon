@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en" class="rn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Things · TudiTek hub</title>
+<link rel="stylesheet" href="/ronin/tokens.css">
+<link rel="stylesheet" href="/ronin/components.css">
+<link rel="stylesheet" href="/ronin/wordmark.css">
+<link rel="stylesheet" href="/shell.css">
+<script src="/ronin/embed.js"></script>
+<link rel="stylesheet" href="/things/things.css">
+</head>
+<body>
+<main>
+  <section id="status" class="rn-panel card" aria-live="polite">
+    <p id="status-text">Loading your things…</p>
+    <form id="key-form" class="key" hidden>
+      <label for="key-input">Hub key</label>
+      <input id="key-input" type="password" autocomplete="off">
+      <button class="rn-btn primary" type="submit">Save key</button>
+    </form>
+    <button id="retry" class="rn-btn" type="button" hidden>Try again</button>
+  </section>
+
+  <div id="page" hidden>
+    <div class="head">
+      <h1 id="title" class="rn-title">Things</h1>
+      <span class="find"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5"/></svg><input id="find" type="search" aria-label="Find a thing" placeholder="Find a thing" autocomplete="off"></span>
+      <button id="add" class="rn-btn primary" type="button">Add a thing</button>
+    </div>
+    <section id="list" aria-labelledby="title">
+      <div id="chips" role="group" aria-label="Show"></div>
+      <div id="table" role="table" aria-labelledby="title"><div id="heads" role="row"></div><div id="rows" role="rowgroup"></div></div>
+      <div id="none" class="none" hidden></div>
+    </section>
+    <section id="thing" aria-label="The thing"></section>
+  </div>
+</main>
+<input id="files" type="file" accept="image/*,application/pdf" multiple hidden>
+<div id="undo" class="undo" role="status" hidden></div>
+<script src="/things/rules.js"></script>
+<script src="/things/data.js"></script>
+<script src="/things/sheets.js"></script>
+<script src="/things/things.js"></script>
+<script src="/ronin/nav.js" defer></script>
+</body>
+</html>

@@ -54,6 +54,20 @@ func TestRefreshCopiesOnlyNewChanges(t *testing.T) {
 	}
 }
 
+// The things stay in the live store: the shadow's port reads them there.
+func TestRefreshLeavesThingsOut(t *testing.T) {
+	live, shadow := openStore(t, "live.db"), openStore(t, "shadow.db")
+	for _, tbl := range []string{"things", "thing_places", "tasks"} {
+		live.Add([]store.Change{{Table: tbl, ID: "a", UpdatedAt: 1, DeviceID: "hub", Data: json.RawMessage(`{"id":"a"}`)}})
+	}
+	if n, err := New(live, shadow).Refresh(); err != nil || n != 1 {
+		t.Fatalf("copied %d, %v; want only the task", n, err)
+	}
+	if cs, _, _ := shadow.Since(0); len(cs) != 1 || cs[0].Table != "tasks" {
+		t.Fatalf("shadow holds %v", cs)
+	}
+}
+
 func TestShadowActionsNeverReachHA(t *testing.T) {
 	var haHits atomic.Int32
 	fakeHA := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

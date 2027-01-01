@@ -25,13 +25,14 @@ type Last struct {
 	OK      bool      `json:"ok"`
 	File    string    `json:"file,omitempty"`
 	Size    int64     `json:"size,omitempty"`
+	Files   int       `json:"files"`   // photos, papers and shares the backup holds
 	Restore string    `json:"restore"` // "ok", or the error text of the failed check
 	Missing bool      `json:"missing"` // no sweep on record, or none in the last 26 hours
 }
 
 // record writes the result of a sweep run at now. A failed write is returned; the sweep itself still counts.
-func record(dir string, now time.Time, checkErr error) error {
-	l := Last{At: now, OK: checkErr == nil, Restore: "ok"}
+func record(dir string, now time.Time, files int, checkErr error) error {
+	l := Last{At: now, Files: files, OK: checkErr == nil, Restore: "ok"}
 	if checkErr != nil {
 		l.Restore = checkErr.Error()
 	}

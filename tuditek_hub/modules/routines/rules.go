@@ -65,20 +65,22 @@ type Schedule struct {
 
 // Run is one row of the runs table. Times are epoch milliseconds.
 type Run struct {
-	ID               string  `json:"id"`
-	RoutineID        string  `json:"routineId"`
-	Date             string  `json:"date"`
-	StartedAt        int64   `json:"startedAt"`
-	FinishedAt       *int64  `json:"finishedAt"`
-	Abandoned        bool    `json:"abandoned"`
-	AvailableSeconds *int    `json:"availableSeconds"`
-	LeaveByAt        *int64  `json:"leaveByAt"`
-	Device           string  `json:"device"`
-	CurrentStepID    *string `json:"currentStepId"`
-	StepStartedAt    int64   `json:"stepStartedAt"`
-	PausedAt         *int64  `json:"pausedAt"`
-	PausedSeconds    int     `json:"pausedSeconds"`
-	ExtraSeconds     int     `json:"extraSeconds"`
+	ID               string `json:"id"`
+	RoutineID        string `json:"routineId"`
+	Date             string `json:"date"`
+	StartedAt        int64  `json:"startedAt"`
+	FinishedAt       *int64 `json:"finishedAt"`
+	Abandoned        bool   `json:"abandoned"`
+	AvailableSeconds *int   `json:"availableSeconds"`
+	LeaveByAt        *int64 `json:"leaveByAt"`
+	// Lengths is the seconds of its Workout steps (contract/workouts rule 13), by step id. A step not in it lasts its own seconds.
+	Lengths       map[string]int `json:"lengths,omitempty"`
+	Device        string         `json:"device"`
+	CurrentStepID *string        `json:"currentStepId"`
+	StepStartedAt int64          `json:"stepStartedAt"`
+	PausedAt      *int64         `json:"pausedAt"`
+	PausedSeconds int            `json:"pausedSeconds"`
+	ExtraSeconds  int            `json:"extraSeconds"`
 	// LaterIDs are the steps put off with later, in the order they will be done (rule 7).
 	LaterIDs jsonList[string] `json:"laterIds,omitempty"`
 }

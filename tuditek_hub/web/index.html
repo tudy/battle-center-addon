@@ -27,12 +27,17 @@
   .outside{margin:0;font-size:14px;color:var(--rn-attention-text)}
   .body{margin:0}
   .rn-btn.done{justify-self:start}
+  .things{display:flex;align-items:center;gap:12px;min-height:56px;box-sizing:border-box;padding:8px 20px;border-radius:var(--rn-radius-panel);background:var(--plate);color:var(--rn-text);text-decoration:none}
+  .things:hover{background:linear-gradient(var(--rn-pc-hover) 0 0),var(--plate)}
+  .things b{font-weight:600} .things span{color:var(--rn-text-muted)}
   .status{gap:12px;justify-items:start}
 </style>
 </head>
 <body>
 <main>
   <span class="rn-wordmark small"><b>TUDI<em>TEK</em></b><i>HUB</i></span>
+
+  <a id="things" class="things" href="/things/" hidden><b>Things</b><span id="things-text"></span></a>
 
   <section id="status" class="rn-panel card status" aria-live="polite">
     <p id="status-text">Loading the hub…</p>
@@ -52,6 +57,7 @@
 </main>
 <script src="/ronin/nav.js" defer></script>
 <script src="/cards.js"></script>
+<script src="/things/rules.js"></script>
 <script>
 const KEY = 'hubKey';
 const $ = id => document.getElementById(id);
@@ -112,13 +118,24 @@ async function load() {
   }
 }
 
+// OW10: the way to Things, with what needs you. A device that may not open Things (given to the house) sees no row.
+async function loadThings() {
+  try {
+    const r = await fetch('/v1/things', { headers: auth() });
+    $('things').hidden = !r.ok;
+    if (r.ok) $('things-text').textContent = ThingRules.summary((await r.json()).things, ThingRules.dayOf(new Date()));
+  } catch (e) { $('things').hidden = true; }
+}
+
 $('key-form').addEventListener('submit', e => {
   e.preventDefault();
   localStorage.setItem(KEY, $('key-input').value.trim());
   load();
+  loadThings();
 });
 $('retry').addEventListener('click', load);
 load();
+loadThings();
 setInterval(() => { if ($('status').hidden) load(); }, 15000); // refresh only while the lanes show
 </script>
 </body>

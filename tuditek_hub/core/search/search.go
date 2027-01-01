@@ -11,7 +11,7 @@ import (
 )
 
 // Groups is the fixed order of the answer (rule 6).
-var Groups = []string{"tasks", "routines", "boards", "notes", "shares", "inbox", "log"}
+var Groups = []string{"tasks", "things", "routines", "boards", "notes", "shares", "inbox", "log"}
 
 const (
 	maxQuery   = 200 // characters of the query that are read
@@ -103,6 +103,9 @@ func rank(es []entry, q string, v Viewer) []Group {
 	for _, g := range Groups {
 		// Messages are only ever their owner's: the household token and a House device have no person, so they get none.
 		if g == "inbox" && (v.House || v.Viewer == "" || !contains(v.Include, "inbox")) {
+			continue
+		}
+		if g == "things" && v.House { // refused to a House device, even unlocked (contract/things rule 1)
 			continue
 		}
 		type scored struct {
@@ -212,6 +215,9 @@ func around(v string, qt []string) string {
 	}
 	return string(r[from : from+snipLength])
 }
+
+// Normalize is rule 1 for the modules that compare names as the search does (contract/things rule 6).
+func Normalize(s string) string { return normalize(s) }
 
 // normalize is rule 1: accents folded, lower case, white space collapsed and trimmed.
 func normalize(s string) string {

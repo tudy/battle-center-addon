@@ -3,7 +3,10 @@
 package shadow
 
 import (
+	"slices"
+
 	"github.com/tudy/tuditek-hub/core/store"
+	"github.com/tudy/tuditek-hub/core/sync"
 )
 
 // Copy follows the live store. seq is the live seq copied so far; a fresh Copy starts at 0 and the store
@@ -23,6 +26,7 @@ func (c *Copy) Refresh() (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	cs = slices.DeleteFunc(cs, func(c store.Change) bool { return sync.LiveOnly(c.Table) })
 	if len(cs) > 0 {
 		if _, err := c.shadow.Add(cs); err != nil {
 			return 0, err

@@ -3,5 +3,5 @@ package web
 
 import "embed"
 
-//go:embed index.html cards.js shell.css ronin routines inbox home boards search pair share
+//go:embed index.html cards.js shell.css ronin routines inbox home boards search pair share things
 var Assets embed.FS

@@ -375,6 +375,10 @@ func (t *Triggers) run(sn snapshot, r Routine, key string, at int64) {
 	}
 	run := Run{ID: fmt.Sprintf("hub:%s:%d", key, at), RoutineID: r.ID, Date: time.UnixMilli(at).In(t.zone()).Format("2006-01-02"),
 		StartedAt: at, Device: hubDevice, CurrentStepID: &steps[0].ID, StepStartedAt: at}
+	var err error
+	if run.Lengths, err = Lengths(t.s, steps, run.Date, at); err != nil {
+		log.Printf("routines: lengths %s: %v", run.ID, err) // it starts all the same, on the steps' own lengths
+	}
 	b, err := json.Marshal(run)
 	if err == nil {
 		_, err = t.s.Add([]store.Change{{Table: "runs", ID: run.ID, UpdatedAt: at, DeviceID: hubDevice, Data: b}})

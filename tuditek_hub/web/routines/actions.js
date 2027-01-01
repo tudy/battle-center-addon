@@ -1,8 +1,7 @@
 // The action picker for one step of the Routines builder: a "When it starts" and a "When it ends" list, a chip per
-// action (one tap removes it, with a 6 s undo), and a picker that adds one of six kinds. The kinds and their shapes
+// action (one tap removes it, the page's bar undoes it), and a picker that adds one of six kinds. The kinds and their shapes
 // are contract/routines/README.md "Action". Loaded before builder.js. Text is set with textContent only.
 (function () {
-  const UNDO_MS = 6000;
   const MODES = ['home', 'away', 'sleep', 'focus', 'gaming'];
   const KINDS = [
     { id: 'lights', label: 'Lights and devices' },
@@ -12,6 +11,7 @@
     { id: 'notify', label: 'Notify' },
     { id: 'routine', label: 'Start another routine', endOfLast: true },
   ];
+  const SAID = { media_pause: 'pause', media_play: 'play', return_to_base: 'back to the dock' };
   const PHASES = [['start', 'When it starts'], ['end', 'When it ends']];
 
   const el = (tag, cls, text) => {
@@ -63,10 +63,12 @@
     if (a.kind === 'ha.service') {
       const id = (x.entityId || [])[0] || '';
       const entity = ctx.entities.find(e => e.entityId === id);
-      const name = entity ? entity.name : id;
+      const name = entity ? entity.name : id.split('.').pop().replace(/_/g, ' ');
       const domain = x.domain;
       const pct = x.data && x.data.brightness_pct;
-      if (domain === 'scene') return 'Scene ' + name;
+      if (domain === 'scene') return 'Scene ' + name + (x.data && x.data.transition ? ' over ' + Math.round(x.data.transition / 60) + ' min' : '');
+      if (x.service === 'set_temperature') return name + ' to ' + (x.data || {}).temperature + '°';
+      if (x.service !== 'turn_on' && x.service !== 'turn_off') return name + ' ' + (SAID[x.service] || String(x.service).replace(/_/g, ' '));
       if (pct) return name + ' ' + pct + '%';
       return name + (x.service === 'turn_off' ? ' off' : ' on');
     }
@@ -182,7 +184,7 @@
         },
       };
     }
-    // routine: only at the end of the last step (check() refuses it anywhere else)
+    // routine: only at the end of the last step (openPicker offers it nowhere else)
     const others = ctx.routines.filter(r => r.id !== ctx.selfId);
     if (!others.length) {
       return { nodes: [el('p', 'empty', 'Make another routine first.')], build: () => { throw new Error('No other routine to start.'); } };
@@ -192,16 +194,12 @@
   }
 
   // The panel for one step. ctx: {isLast, selfId, tasks: [{id,title}], routines: [{id,name}], entities, catalogOk,
-  // retryCatalog()}. The step's actions array is changed in place; the builder saves it.
+  // retryCatalog(), onChange(actions, removed)}. The page gives a copy of the step's actions and saves what onChange brings.
   function panel(step, ctx) {
     const root = el('div', 'acts');
-    const notice = el('p', 'notice acts-undo');
-    notice.setAttribute('role', 'status');
-    notice.hidden = true;
     const picker = el('div', 'picker');
     picker.hidden = true;
     const lists = {};
-    let undo = null; // {action, index, timer}: the last removed action, back for UNDO_MS
 
     function renderAll() {
       for (const [phase] of PHASES) {
@@ -222,22 +220,10 @@
       }
     }
 
+    // The page saves the new list at once, and its own bar offers the undo.
     function removeAction(index) {
-      if (undo) clearTimeout(undo.timer); // the earlier removal stays removed
       const [a] = step.actions.splice(index, 1);
-      undo = { action: a, index, timer: setTimeout(() => { undo = null; notice.hidden = true; }, UNDO_MS) };
-      notice.replaceChildren(el('span', '', 'Removed “' + label(a, ctx) + '”.'), button('Undo', restore, 'acts-undo-btn'));
-      notice.hidden = false;
-      renderAll();
-    }
-
-    function restore() {
-      if (!undo) return;
-      clearTimeout(undo.timer);
-      step.actions.splice(undo.index, 0, undo.action);
-      undo = null;
-      notice.hidden = true;
-      renderAll();
+      ctx.onChange(step.actions, label(a, ctx));
     }
 
     function closePicker() {
@@ -269,7 +255,7 @@
         try { made = form.build(); } catch (e) { err.textContent = e.message; err.hidden = false; return; }
         step.actions.push({ phase, kind: made.kind, args: made.args });
         closePicker();
-        renderAll();
+        ctx.onChange(step.actions);
       }, 'primary');
       const body = el('div', 'form');
       body.append(...form.nodes);
@@ -291,23 +277,10 @@
       sec.append(h, ul, button('+ Add action', () => openPicker(phase), 'acts-add'));
       root.append(sec);
     }
-    root.append(notice, picker);
+    root.append(picker);
     renderAll();
     return root;
   }
 
-  // The rule the hub also needs: Start another routine is only the last step's "When it ends" action.
-  function check(steps) {
-    const last = steps.length - 1;
-    for (let i = 0; i < steps.length; i++) {
-      for (const a of steps[i].actions || []) {
-        if (a.kind === 'routine.start' && (i !== last || a.phase !== 'end')) {
-          return { msg: 'Start another routine can only be the last step’s “When it ends” action.' };
-        }
-      }
-    }
-    return null;
-  }
-
-  window.RoutineActions = { panel, check };
+  window.RoutineActions = { panel, label };
 })();
