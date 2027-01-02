@@ -57,7 +57,7 @@ func Routes(mux *http.ServeMux, s *store.Store, door *actions.Door, f *feed.Feed
 				return
 			}
 			for _, q := range o.Requests {
-				status, detail, err := door.Run(q.Key, q.Kind, q.Args, q.IssuedAt, q.Device)
+				status, detail, err := door.Send(q.Key, q.Kind, q.Args, q.IssuedAt, q.Device)
 				if err != nil {
 					http.Error(w, err.Error(), 500)
 					return

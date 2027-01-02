@@ -31,6 +31,23 @@ type cases struct {
 		}
 		Expect any `json:"expect"`
 	} `json:"route"`
+	Magnet []struct {
+		Name, Text string
+		Expect     any
+	}
+	Targets []struct {
+		Name string
+		What What
+		Home struct {
+			Me struct{ Device, Person string }
+			Home
+		}
+		Expect any
+	}
+	Receipt []struct {
+		Name, Today, Words string
+		Expect             any
+	}
 }
 
 // orNil turns "" into nil, the contract's null.
@@ -67,6 +84,30 @@ func TestContractCases(t *testing.T) {
 		if !reflect.DeepEqual(got, k.Expect) {
 			t.Errorf("route %q:\n got  %v\n want %v", k.Name, got, k.Expect)
 		}
+	}
+	for _, k := range c.Magnet {
+		var got any
+		if m := FindMagnet(k.Text); m != nil {
+			got = map[string]any{"link": m.Link, "hash": m.Hash, "name": m.Name, "size": float64(m.Size)}
+		}
+		if !reflect.DeepEqual(got, k.Expect) {
+			t.Errorf("magnet %q:\n got  %v\n want %v", k.Name, got, k.Expect)
+		}
+	}
+	for _, k := range c.Targets {
+		h := k.Home.Home
+		h.Me = Caller{Device: k.Home.Me.Device, Person: k.Home.Me.Person}
+		if got := jsonOf(t, map[string]any{"l": Targets(k.What, h)}).(map[string]any)["l"]; !reflect.DeepEqual(got, k.Expect) {
+			t.Errorf("targets %q:\n got  %v\n want %v", k.Name, got, k.Expect)
+		}
+	}
+	for _, k := range c.Receipt {
+		if got := jsonOf(t, ReadReceipt(k.Words, k.Today)); !reflect.DeepEqual(got, k.Expect) {
+			t.Errorf("receipt %q:\n got  %v\n want %v", k.Name, got, k.Expect)
+		}
+	}
+	if len(c.Magnet)*len(c.Targets)*len(c.Receipt) == 0 {
+		t.Error("the cases of Send to are not read")
 	}
 }
 
@@ -107,7 +148,7 @@ func newFixture(t *testing.T, addRow RowAdder) fixture {
 		}
 		return Caller{Person: "tudy", Device: "d1"}
 	}
-	a := newAPI(s, who, t.TempDir(), addRow)
+	a := newAPI(s, who, t.TempDir(), addRow, Ways{})
 	mux := http.NewServeMux()
 	a.register(mux)
 	return fixture{s: s, mux: mux, a: a}

@@ -2,9 +2,12 @@ package replay
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
+	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -105,4 +108,32 @@ func TestSweepDeletesFilesOlderThan31Days(t *testing.T) {
 
 func ms(y int, mo time.Month, d, h, m int) int64 {
 	return time.Date(y, mo, d, h, m, 0, 0, time.UTC).UnixMilli()
+}
+
+// The live hub has no replay folder on its first day: the recorder makes it.
+func TestRecorderMakesItsFolder(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "replay")
+	r := New(dir, tz, lights)
+	r.Line(mirror.Line{Type: "tick", T: ms(2026, 12, 15, 8, 0), Local: "08:00"})
+	if got := read(t, filepath.Join(dir, "2026-12-15.jsonl")); len(got) != 2 {
+		t.Fatalf("got %d lines, want a snapshot and the tick", len(got))
+	}
+}
+
+// A recording that cannot be written is said in the log once, not at every line.
+func TestRecorderSaysOnceThatItCannotWrite(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "replay")
+	if err := os.WriteFile(dir, nil, 0o600); err != nil { // a file where the folder should be
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	log.SetOutput(&out)
+	defer log.SetOutput(os.Stderr)
+	r := New(dir, tz, lights)
+	for m := range 3 {
+		r.Line(mirror.Line{Type: "tick", T: ms(2026, 12, 15, 8, m), Local: "08:00"})
+	}
+	if n := strings.Count(out.String(), "not being recorded"); n != 1 {
+		t.Fatalf("said %d times, want once: %q", n, out.String())
+	}
 }

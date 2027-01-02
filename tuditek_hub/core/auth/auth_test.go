@@ -20,7 +20,7 @@ func newHub(t *testing.T) (*Devices, *http.ServeMux, string) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	Routes(mux, d, setup)
+	Routes(mux, d, setup, nil)
 	return d, mux, path
 }
 

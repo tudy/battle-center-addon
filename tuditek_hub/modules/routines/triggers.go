@@ -10,13 +10,9 @@ import (
 	"net/url"
 	"strings"
 	"sync"
-	"time"
 
-	"github.com/tudy/tuditek-hub/core/actions"
 	"github.com/tudy/tuditek-hub/core/cards"
-	"github.com/tudy/tuditek-hub/core/feed"
 	"github.com/tudy/tuditek-hub/core/ha/mirror"
-	"github.com/tudy/tuditek-hub/core/store"
 )
 
 const (
@@ -242,11 +238,7 @@ func Tell(r Routine, text string) (alert []string, requests []doorRequest) {
 
 // Triggers starts routines from Home Assistant changes. Feed it every mirror line with Line.
 type Triggers struct {
-	s    *store.Store
-	d    *actions.Door
-	f    *feed.Feed
-	now  func() time.Time
-	zone func() *time.Location
+	*Player
 
 	mu    sync.Mutex
 	state map[string]string // the last state of every entity seen; "" = never seen
@@ -254,12 +246,9 @@ type Triggers struct {
 	asks  map[string]int64  // ask card id -> when to clear it
 }
 
-// NewTriggers makes the trigger runner. zone gives the house time zone (for the run's date); nil means local time.
-func NewTriggers(s *store.Store, d *actions.Door, f *feed.Feed, zone func() *time.Location) *Triggers {
-	if zone == nil {
-		zone = func() *time.Location { return time.Local }
-	}
-	return &Triggers{s: s, d: d, f: f, now: time.Now, zone: zone,
+// NewTriggers makes the trigger runner. p plays what it starts, to the end.
+func NewTriggers(p *Player) *Triggers {
+	return &Triggers{Player: p,
 		state: map[string]string{}, fired: map[string]int64{}, asks: map[string]int64{}}
 }
 
@@ -292,6 +281,7 @@ func (t *Triggers) Line(l mirror.Line) {
 		}
 	case "tick":
 		t.sweep(l.T)
+		t.Minute(l.T)
 		t.schedules(l.T)
 	}
 }
@@ -341,7 +331,7 @@ func (t *Triggers) begin(key, routineID string, at int64) {
 		t.post(cards.Card{ID: "routine-skip:" + routineID, Kind: cards.KindMessage, Lane: cards.LaneToday,
 			Source: sourceName, Title: r.Name + " didn't start: a routine is running"})
 	case "run":
-		t.run(sn, r, key, at)
+		t.run(r, key, at)
 	case "ask":
 		t.ask(r, at)
 	}
@@ -367,34 +357,16 @@ func (t *Triggers) ask(r Routine, at int64) {
 	t.announce(id, reqs)
 }
 
-// run writes the runs row itself (device "hub"), sends the first step's start actions through the door, and tells.
-func (t *Triggers) run(sn snapshot, r Routine, key string, at int64) {
-	steps := sn.stepsFor(r.ID)
-	if len(steps) == 0 {
-		return
-	}
-	run := Run{ID: fmt.Sprintf("hub:%s:%d", key, at), RoutineID: r.ID, Date: time.UnixMilli(at).In(t.zone()).Format("2006-01-02"),
-		StartedAt: at, Device: hubDevice, CurrentStepID: &steps[0].ID, StepStartedAt: at}
-	var err error
-	if run.Lengths, err = Lengths(t.s, steps, run.Date, at); err != nil {
-		log.Printf("routines: lengths %s: %v", run.ID, err) // it starts all the same, on the steps' own lengths
-	}
-	b, err := json.Marshal(run)
-	if err == nil {
-		_, err = t.s.Add([]store.Change{{Table: "runs", ID: run.ID, UpdatedAt: at, DeviceID: hubDevice, Data: b}})
-	}
+// run starts the routine on the hub, which plays it, and tells.
+func (t *Triggers) run(r Routine, key string, at int64) {
+	run, err := t.Begin(r.ID, fmt.Sprintf("hub:%s:%d", key, at), hubDevice, nil, nil, at)
 	if err != nil {
-		log.Printf("routines: run %s: %v", run.ID, err)
+		log.Printf("routines: %s: %v", r.Name, err)
 		return
-	}
-	for i, a := range steps[0].Actions {
-		if a.Phase == "start" {
-			t.door(fmt.Sprintf("%s:a%d", run.ID, i), a.Kind, a.Args)
-		}
 	}
 	alert, reqs := Tell(r, r.Name+" started")
 	t.post(cards.Card{ID: "routine-started:" + r.ID, Kind: cards.KindMessage, Lane: cards.LaneToday, Source: sourceName,
-		Title: r.Name + " started", Alert: alert})
+		Title: r.Name + " started", Alert: alert, Ring: run.ID})
 	t.announce(run.ID, reqs)
 }
 

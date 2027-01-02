@@ -9,8 +9,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
+	"log"
 	"mime"
 	"mime/multipart"
 	"net/http"
@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tudy/tuditek-hub/core/cards"
 	"github.com/tudy/tuditek-hub/core/people"
 	"github.com/tudy/tuditek-hub/core/store"
 )
@@ -77,8 +78,9 @@ type Share struct {
 	Device     string     `json:"device"`
 	At         int64      `json:"at"`
 	Suggestion Suggestion `json:"suggestion"`
-	Status     string     `json:"status"` // waiting | filed | dismissed
+	Status     string     `json:"status"` // waiting | sent | filed | dismissed
 	FiledAs    *FiledAs   `json:"filedAs"`
+	To         *SentTo    `json:"to,omitempty"` // the device it is or was handed to
 	Owner      string     `json:"owner"`
 	Shared     bool       `json:"shared"`
 	Untrusted  bool       `json:"untrusted"`
@@ -122,8 +124,9 @@ func live[T any](s *store.Store, tbl string) ([]rec[T], error) {
 			continue
 		}
 		var v T
-		if err := json.Unmarshal(c.Data, &v); err != nil {
-			return nil, fmt.Errorf("%s %s: %w", tbl, c.ID, err)
+		if json.Unmarshal(c.Data, &v) != nil {
+			store.Skip(c) // one bad row never takes the rest down
+			continue
 		}
 		out = append(out, rec[T]{ID: c.ID, At: c.UpdatedAt, V: v})
 	}
@@ -172,6 +175,9 @@ type errBad string
 
 func (e errBad) Error() string { return string(e) }
 
+// Refuse is an error whose words are for the person, from a door in Ways.
+func Refuse(words string) error { return errBad(words) }
+
 // ErrTooLarge is a file past the limit; ErrNoFile is one that isn't in the folder.
 var (
 	ErrTooLarge = errors.New("file is too large")
@@ -187,19 +193,29 @@ type api struct {
 	limit   int64
 	perHour int
 	now     func() int64
+	ways    Ways
 
 	mu    sync.Mutex
 	sends map[string][]int64 // device -> share times within the last hour (shortcut: lost on restart)
+
+	sentMu sync.Mutex // may be taken with mu held, never the other way round
+	sent   map[string]Share
+	takers map[string]taker // by device id
 }
 
-func newAPI(s *store.Store, who Who, files string, addRow RowAdder) *api {
-	return &api{s: s, who: who, files: files, addRow: addRow, limit: maxFile, perHour: sharesPerHour,
+func newAPI(s *store.Store, who Who, files string, addRow RowAdder, ways Ways) *api {
+	a := &api{s: s, who: who, files: files, addRow: addRow, limit: maxFile, perHour: sharesPerHour, ways: ways,
 		now: func() int64 { return time.Now().UnixMilli() }, sends: map[string][]int64{}}
+	a.loadSent()
+	return a
 }
 
-// Routes mounts the share-in calls on mux. files is the folder the hub keeps uploads in.
-func Routes(mux *http.ServeMux, s *store.Store, who Who, files string, addRow RowAdder) {
-	newAPI(s, who, files, addRow).register(mux)
+// Routes mounts the share-in calls on mux and returns the cards that ring for what was sent to a phone or a tablet.
+// files is the folder the hub keeps uploads in.
+func Routes(mux *http.ServeMux, s *store.Store, who Who, files string, addRow RowAdder, ways Ways) cards.Source {
+	a := newAPI(s, who, files, addRow, ways)
+	a.register(mux)
+	return a.cards
 }
 
 func (a *api) register(mux *http.ServeMux) {
@@ -208,6 +224,7 @@ func (a *api) register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/share/{id}/file", a.fileShare)
 	mux.HandleFunc("POST /v1/share/{id}/dismiss", a.dismiss)
 	mux.HandleFunc("GET /v1/files/{sha256}", a.getFile)
+	a.sendRoutes(mux)
 }
 
 func ownerOf(c Caller) string {
@@ -312,10 +329,27 @@ func Receive(files string, limit int64, src io.Reader, check func(tmp string, up
 	return up, nil
 }
 
+// Look sniffs a file that is kept already, by its path. SHA is left empty.
+func Look(file string) (Upload, error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return Upload{}, err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return Upload{}, err
+	}
+	head := make([]byte, 512)
+	n, _ := io.ReadFull(f, head)
+	return Upload{Mime: http.DetectContentType(head[:n]), Size: st.Size()}, nil
+}
+
 // incoming is a share as it arrived: its parts, and the file if one came with it.
 type incoming struct {
 	in   Input
 	file *Upload
+	to   *fileReq // where it goes at once, if the sender said
 }
 
 func (a *api) read(r *http.Request) (incoming, error) {
@@ -323,10 +357,12 @@ func (a *api) read(r *http.Request) (incoming, error) {
 		return a.readMultipart(r)
 	}
 	var body struct {
-		Kind    string `json:"kind"`
-		Text    string `json:"text"`
-		Subject string `json:"subject"`
-		URL     string `json:"url"`
+		Kind    string         `json:"kind"`
+		Text    string         `json:"text"`
+		Subject string         `json:"subject"`
+		URL     string         `json:"url"`
+		Target  *Target        `json:"target"`
+		Fields  map[string]any `json:"fields"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		return incoming{}, errBad("the body is not JSON: " + err.Error())
@@ -337,7 +373,11 @@ func (a *api) read(r *http.Request) (incoming, error) {
 	if body.Text == "" && body.URL == "" {
 		return incoming{}, errBad("nothing to file: text or url is needed")
 	}
-	return incoming{in: Input{Kind: body.Kind, Text: body.Text, Subject: body.Subject, URL: body.URL}}, nil
+	got := incoming{in: Input{Kind: body.Kind, Text: body.Text, Subject: body.Subject, URL: body.URL}}
+	if body.Target != nil {
+		got.to = &fileReq{*body.Target, body.Fields}
+	}
+	return got, nil
 }
 
 func (a *api) readMultipart(r *http.Request) (incoming, error) {
@@ -358,6 +398,9 @@ func (a *api) readMultipart(r *http.Request) (incoming, error) {
 		if err := a.part(&out, part, fields); err != nil {
 			return incoming{}, err
 		}
+	}
+	if out.to, err = readTarget(fields["target"], fields["fields"]); err != nil {
+		return incoming{}, err
 	}
 	out.in.Kind = fields["kind"]
 	out.in.Text, out.in.Subject, out.in.URL = fields["text"], fields["subject"], fields["url"]
@@ -412,7 +455,10 @@ func (a *api) post(w http.ResponseWriter, r *http.Request) {
 	}
 	in := got.in
 	raw := in.URL
-	if raw == "" {
+	if FindMagnet(raw) != nil && FindMagnet(in.Text) == nil {
+		in.Text = strings.TrimSpace(in.Text + " " + raw) // kept: a magnet is no web link, so url stays empty
+	}
+	if raw == "" && FindMagnet(in.Text) == nil { // a magnet names web addresses of its own
 		raw = ExtractURL(in.Text)
 	}
 	sh := Share{ID: newID(), Kind: in.Kind, Text: in.Text, Subject: in.Subject, URL: nilPtr(CleanURL(raw)),
@@ -423,11 +469,25 @@ func (a *api) post(w http.ResponseWriter, r *http.Request) {
 		in.Kind = got.in.Kind
 	}
 	sh.Suggestion = Route(in, a.boardNames(owner))
-	if err := put(a.s, tblShares, sh.ID, now, sh); err != nil {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	said := map[string]any{"id": sh.ID, "suggestion": sh.Suggestion}
+	if got.to != nil {
+		if err := a.settle(r, &sh, *got.to); err != nil {
+			var bad errBad
+			if !errors.As(err, &bad) {
+				log.Printf("share: %v", err)
+				bad = "the hub could not do that"
+			}
+			said["error"] = string(bad) // nothing is lost: it waits under "To file"
+		}
+		said["status"], said["filedAs"] = sh.Status, sh.FiledAs
+	}
+	if err := a.keep(sh, now); err != nil {
 		writeErr(w, err)
 		return
 	}
-	reply(w, map[string]any{"id": sh.ID, "suggestion": sh.Suggestion})
+	reply(w, said)
 }
 
 func nilPtr(s string) *string {
@@ -468,7 +528,8 @@ func (a *api) list(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []Share{}
 	for _, x := range rs {
-		if c.owns(x.V.Owner) && x.V.Status == status {
+		late := status == "waiting" && x.V.Status == "sent" && a.now()-x.V.To.At > 24*hourMs // nobody took it
+		if c.owns(x.V.Owner) && (x.V.Status == status || late) {
 			out = append(out, x.V)
 		}
 	}
@@ -509,21 +570,19 @@ func (a *api) fileShare(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	filed, err := a.file(ownerOf(c), cur.V, req)
-	if err != nil {
+	if err := a.settle(r, &cur.V, req); err != nil {
 		writeErr(w, err)
 		return
 	}
-	cur.V.Status, cur.V.FiledAs = "filed", &filed
-	if err := put(a.s, tblShares, cur.ID, stamp(a.now(), cur.At), cur.V); err != nil {
+	if err := a.keep(cur.V, stamp(a.now(), cur.At)); err != nil {
 		writeErr(w, err)
 		return
 	}
-	reply(w, map[string]any{"status": "filed", "filedAs": filed})
+	reply(w, map[string]any{"status": cur.V.Status, "filedAs": cur.V.FiledAs})
 }
 
 // file makes the task, note or board row the target names. A note or task keeps the share's file.
-func (a *api) file(owner string, sh Share, req fileReq) (FiledAs, error) {
+func (a *api) file(r *http.Request, owner string, sh Share, req fileReq) (FiledAs, error) {
 	now := a.now()
 	str := func(k string) string {
 		v, _ := req.Fields[k].(string)
@@ -558,8 +617,12 @@ func (a *api) file(owner string, sh Share, req fileReq) (FiledAs, error) {
 			return FiledAs{}, errBad(err.Error())
 		}
 		return FiledAs{"board", id}, nil
+	case "thing":
+		return a.toThing(r, sh, req)
+	case "torrent":
+		return a.toTorrentz(sh)
 	}
-	return FiledAs{}, errBad("target must be task, note or board")
+	return FiledAs{}, errBad("target must be task, note, board, thing, torrent, device or hub")
 }
 
 func (a *api) dismiss(w http.ResponseWriter, r *http.Request) {
@@ -579,9 +642,9 @@ func (a *api) dismiss(w http.ResponseWriter, r *http.Request) {
 	case "filed":
 		http.Error(w, "this share is already filed", http.StatusConflict)
 		return
-	case "waiting":
+	case "waiting", "sent":
 		cur.V.Status = "dismissed"
-		if err := put(a.s, tblShares, cur.ID, stamp(a.now(), cur.At), cur.V); err != nil {
+		if err := a.keep(cur.V, stamp(a.now(), cur.At)); err != nil {
 			writeErr(w, err)
 			return
 		}
@@ -654,7 +717,8 @@ func (a *api) ownedName(c Caller, ref string) (string, bool, error) {
 		return "", false, err
 	}
 	for _, x := range shs {
-		if c.owns(x.V.Owner) && x.V.FileRef != nil && *x.V.FileRef == ref {
+		handed := x.V.To != nil && c.Device != "" && x.V.To.Device == c.Device && x.V.Status != "dismissed"
+		if (c.owns(x.V.Owner) || handed) && x.V.FileRef != nil && *x.V.FileRef == ref {
 			name := ""
 			if x.V.FileName != nil {
 				name = *x.V.FileName

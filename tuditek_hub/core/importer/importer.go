@@ -20,7 +20,7 @@ func Run(s *store.Store, url, token string) (int, error) {
 	if url == "" {
 		return 0, nil
 	}
-	if cs, _, err := s.Since(0); err != nil || len(cs) > 0 {
+	if seq, err := s.Newest(); err != nil || seq > 0 {
 		return 0, err
 	}
 	req, err := http.NewRequest("GET", strings.TrimRight(url, "/")+"/v1/changes?since=0", nil)

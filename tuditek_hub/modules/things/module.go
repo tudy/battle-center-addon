@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"maps"
@@ -43,8 +42,8 @@ type Module struct {
 	mu     sync.Mutex // one change at a time
 	shrink sync.Mutex // one picture opened at a time: a large one takes much memory
 
-	zone  func() *time.Location // the home's, and the feeds reminders go to: set by Remind
-	feeds []*feed.Feed
+	zone  func() *time.Location // the home's: set by Remind
+	feeds []*feed.Feed          // where reminders go: set by Feeds
 }
 
 // New makes the module over the live store. files is the folder the hub keeps uploads in.
@@ -156,7 +155,7 @@ func (m *Module) load() (*state, error) {
 		}
 		for _, c := range cs {
 			if row(c.Data) != nil {
-				return fmt.Errorf("%s %s: the row can't be read", tbl, c.ID) // the JSON error may hold a value
+				store.Skip(c) // one bad row never takes the rest down
 			}
 			st.at[tbl+"/"+c.ID] = c.UpdatedAt
 		}
@@ -165,7 +164,9 @@ func (m *Module) load() (*state, error) {
 	err := read(tblThings, func(b []byte) error {
 		var t Thing
 		err := json.Unmarshal(b, &t)
-		st.things = append(st.things, t)
+		if err == nil {
+			st.things = append(st.things, t)
+		}
 		return err
 	})
 	if err != nil {
@@ -174,7 +175,9 @@ func (m *Module) load() (*state, error) {
 	err = read(tblPlaces, func(b []byte) error {
 		var p Place
 		err := json.Unmarshal(b, &p)
-		st.places = append(st.places, p)
+		if err == nil {
+			st.places = append(st.places, p)
+		}
 		return err
 	})
 	slices.SortFunc(st.things, func(a, b Thing) int { return strings.Compare(a.ID, b.ID) })

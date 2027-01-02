@@ -4,9 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
+	"maps"
 	"math"
 	"net/http"
+	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -18,10 +22,11 @@ import (
 )
 
 const (
-	cardsTable   = "source_cards" // one row per device: its last post
-	queueTable   = "pc_queue"     // one row per queued action; status changes are new rows
+	savedCards   = "source_cards/" // + device: its last post, kept as a state, not as history
+	queueTable   = "pc_queue"      // one row per queued action; status changes are new rows
 	offlineAfter = 90 * time.Second
 	expireAfter  = 120 * time.Second // rule 2 in contract/pc/README.md
+	awayAfter    = 30 * time.Second  // rule 4: a PC asks for its actions every 5 s
 	maxCards     = 20
 	maxBody      = 64 << 10
 )
@@ -29,7 +34,7 @@ const (
 var (
 	deskOnly = []string{"pc.display", "pc.startup"}
 	safeKind = []string{"pc.pause", "pc.resume", "pc.torrent.add", "pc.volume"}
-	deviceRE = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
+	deviceRE = regexp.MustCompile(`^[a-z0-9-]{1,40}$`) // as long as a key's name may be (auth.ValidName)
 	magnetRE = regexp.MustCompile(`^magnet:\?xt=urn:btih:[0-9a-zA-Z]{32,40}(&|$)`)
 )
 
@@ -47,7 +52,7 @@ type row struct {
 	Untrusted bool            `json:"untrusted"`
 }
 
-// post is a device's last POST, as stored in source_cards.
+// post is a device's last POST.
 type post struct {
 	Name  string       `json:"name"`
 	At    int64        `json:"at"`
@@ -168,13 +173,28 @@ type Sources struct {
 	now func() time.Time
 	// Caller names the device the request's key was enrolled as; nil means no device keys are checked (tests).
 	Caller func(*http.Request) (string, bool)
+	// Changed, if set, is told when a PC's cards say something new (the live line). It must not block.
+	Changed func()
 
-	mu   sync.Mutex
-	last int64 // newest stamp written, so two writes of one row never share a millisecond
+	mu    sync.Mutex
+	last  int64            // newest stamp written, so two writes of one row never share a millisecond
+	posts map[string]post  // by device; a PC posts every 5 s, so only each new minute is written down (VF14)
+	heard map[string]int64 // by device: when it last posted or asked
 }
 
 func New(s *store.Store, f *feed.Feed) *Sources {
-	return &Sources{s: s, f: f, now: time.Now}
+	m := &Sources{s: s, f: f, now: time.Now, posts: map[string]post{}, heard: map[string]int64{}}
+	saved, err := s.States(savedCards)
+	if err != nil {
+		log.Printf("PC cards: %v", err) // the next post brings them back
+	}
+	for device, data := range saved {
+		var p post
+		if json.Unmarshal(data, &p) == nil {
+			m.posts[device] = p
+		}
+	}
+	return m
 }
 
 // Register adds the four safe PC kinds (queued for the PC) and the two desk-only kinds (refused by the door),
@@ -198,21 +218,13 @@ func (m *Sources) Register(reg *actions.Registry, cr *cards.Registry) {
 
 // CardSource serves sourceCards() for every device that has posted.
 func (m *Sources) CardSource(now time.Time) []cards.Card {
-	rows, err := m.s.Latest(cardsTable)
-	if err != nil {
-		return nil
-	}
+	m.mu.Lock()
+	posts := maps.Clone(m.posts)
+	m.mu.Unlock()
 	out := []cards.Card{}
-	for _, c := range rows {
-		if c.Deleted {
-			continue
-		}
-		var p post
-		if json.Unmarshal(c.Data, &p) != nil {
-			continue
-		}
-		for _, card := range sourceCards(c.ID, p, now.UnixMilli()) {
-			card.UpdatedAt = p.At
+	for _, device := range slices.Sorted(maps.Keys(posts)) {
+		for _, card := range sourceCards(device, posts[device], now.UnixMilli()) {
+			card.UpdatedAt = posts[device].At
 			out = append(out, card)
 		}
 	}
@@ -226,24 +238,46 @@ func (m *Sources) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/actions/pending/{id}", m.result)
 }
 
-// mine reports whether the caller may act for device: only the device its own key was enrolled as.
-// With no Caller set (tests) every device is allowed.
-func (m *Sources) mine(r *http.Request, device string) bool {
-	if m.Caller == nil {
-		return true
+// who is the device that asks: the name its key was enrolled as, whatever it calls itself in said (contract/pc rule 4).
+// It answers the request itself when there is none. With no Caller set (tests) said is believed.
+func (m *Sources) who(w http.ResponseWriter, r *http.Request, said string) (string, bool) {
+	if !deviceRE.MatchString(said) {
+		http.Error(w, "device is required", 400)
+		return "", false
 	}
-	name, ok := m.Caller(r)
-	return ok && name == device
+	if m.Caller != nil {
+		name, ok := m.Caller(r)
+		if !ok {
+			http.Error(w, "only a device's own key may do this", 403)
+			return "", false
+		}
+		said = name
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.heard[said] = m.now().UnixMilli()
+	return said, true
+}
+
+// address makes the buttons of a device's own cards name the device as the hub knows it, so a tap finds its way back.
+func address(device string, cs []cards.Card) {
+	for _, c := range cs {
+		for i, a := range c.Actions {
+			var args map[string]any
+			if !contains(safeKind, a.Kind) || json.Unmarshal(a.Args, &args) != nil || args == nil {
+				continue
+			}
+			args["device"] = device
+			if b, err := json.Marshal(args); err == nil {
+				c.Actions[i].Args = b
+			}
+		}
+	}
 }
 
 func (m *Sources) postCards(w http.ResponseWriter, r *http.Request) {
-	device := r.PathValue("device")
-	if !deviceRE.MatchString(device) {
-		http.Error(w, "device is required", 400)
-		return
-	}
-	if !m.mine(r, device) {
-		http.Error(w, "device does not match its key", 403)
+	device, ok := m.who(w, r, r.PathValue("device"))
+	if !ok {
 		return
 	}
 	var body struct {
@@ -268,23 +302,38 @@ func (m *Sources) postCards(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	address(device, body.Cards)
 	now := m.now()
 	p := post{Name: body.Name, At: now.UnixMilli(), Local: now.Format("15:04"), Cards: body.Cards}
-	if err := m.put(cardsTable, device, device, p); err != nil {
+	if err := m.keep(device, p); err != nil {
 		http.Error(w, err.Error(), 500)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (m *Sources) pending(w http.ResponseWriter, r *http.Request) {
-	device := r.URL.Query().Get("device")
-	if !deviceRE.MatchString(device) {
-		http.Error(w, "device is required", 400)
-		return
+// keep makes p the device's last post. It is written down once a minute, as often as "Last heard at" can change.
+func (m *Sources) keep(device string, p post) error {
+	m.mu.Lock()
+	old, ok := m.posts[device]
+	m.posts[device] = p
+	m.mu.Unlock()
+	if m.Changed != nil && !reflect.DeepEqual(old.Cards, p.Cards) {
+		m.Changed()
 	}
-	if !m.mine(r, device) {
-		http.Error(w, "device does not match its key", 403)
+	if ok && old.Local == p.Local && p.At-old.At < time.Minute.Milliseconds() {
+		return nil
+	}
+	data, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	return m.s.SaveState(savedCards+device, data)
+}
+
+func (m *Sources) pending(w http.ResponseWriter, r *http.Request) {
+	device, ok := m.who(w, r, r.URL.Query().Get("device"))
+	if !ok {
 		return
 	}
 	rows, err := m.queue()
@@ -339,7 +388,11 @@ func (m *Sources) result(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no such action", 404)
 		return
 	}
-	if !m.mine(r, found.Device) {
+	device, ok := m.who(w, r, found.Device)
+	if !ok {
+		return
+	}
+	if device != found.Device {
 		http.Error(w, "device does not match its key", 403)
 		return
 	}
@@ -364,6 +417,29 @@ func (m *Sources) result(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// Torrent queues a magnet link for the PC that posted last, as a tap on pc.torrent.add does. Its error is for the person.
+func (m *Sources) Torrent(magnet string) error {
+	m.mu.Lock()
+	device, at := "", int64(0)
+	for d, p := range m.posts {
+		if p.At > at {
+			device, at = d, p.At
+		}
+	}
+	m.mu.Unlock()
+	if device == "" {
+		return errors.New("the PC is not connected")
+	}
+	args, err := json.Marshal(map[string]string{"device": device, "magnet": magnet})
+	if err != nil {
+		return err
+	}
+	if err := queue("pc.torrent.add", args); err != nil {
+		return err
+	}
+	return m.enqueue("pc.torrent.add", args)
+}
+
 // enqueue writes a new queued row for a PC action the door has accepted.
 func (m *Sources) enqueue(kind string, args json.RawMessage) error {
 	var a struct {
@@ -371,6 +447,12 @@ func (m *Sources) enqueue(kind string, args json.RawMessage) error {
 	}
 	json.Unmarshal(args, &a)
 	now := m.now()
+	m.mu.Lock()
+	last, heard := m.heard[a.Device]
+	m.mu.Unlock()
+	if !heard || now.UnixMilli()-last > awayAfter.Milliseconds() {
+		return errors.New("the PC is not connected")
+	}
 	r := row{
 		ID: fmt.Sprintf("pc-%d", now.UnixNano()), Device: a.Device, Kind: kind, Args: args,
 		QueuedAt: now.UnixMilli(), Status: "queued", Untrusted: true,

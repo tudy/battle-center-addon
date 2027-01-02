@@ -10,8 +10,8 @@ func (f *Feed) SetRoute(fn func(cards.Card) string) {
 	f.route = fn
 }
 
-// laneOf is the lane a card shows in. Only a Now card can be moved by the route.
-func (f *Feed) laneOf(c cards.Card) string {
+// LaneOf is the lane a card shows in. Only a Now card can be moved by the route.
+func (f *Feed) LaneOf(c cards.Card) string {
 	f.mu.Lock()
 	fn := f.route
 	f.mu.Unlock()

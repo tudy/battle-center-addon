@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -17,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/tudy/tuditek-hub/core/crypt"
@@ -37,8 +39,8 @@ var uploadName = regexp.MustCompile(`^[0-9a-f]{64}$`) // not an upload still on 
 // small are the files beside the store without which a restored hub shows nobody their own things.
 var small = []string{"people.json", "devices.json"}
 
-// keepFiles seals every file the backup does not hold yet, opens a few copies again, and returns how many it holds.
-// With no key nothing is copied, and files left out are an error.
+// keepFiles seals every file the backup does not hold yet, reads a few files and their copies again, and returns how many
+// the backup holds. A file the hub lost or that was damaged is put back from its copy; that is an error for the night, so it is seen.
 func keepFiles(storePath, backupDir string, key []byte, now time.Time) (int, error) {
 	data := filepath.Dir(storePath)
 	entries, err := os.ReadDir(filepath.Join(data, filesDir))
@@ -62,21 +64,16 @@ func keepFiles(storePath, backupDir string, key []byte, now time.Time) (int, err
 		names = append(names, e.Name())
 		size[e.Name()] = fi.Size()
 	}
-	if key == nil {
-		if len(names) > 0 {
-			return 0, fmt.Errorf("%d photos and papers are not in it, the hub has no key", len(names))
-		}
-		return 0, nil
-	}
 	if err := keepSmall(data, backupDir, key); err != nil {
 		return 0, err
 	}
-	if len(names) == 0 {
-		return 0, nil
-	}
 	to := filepath.Join(backupDir, filesDir)
+	lost := bringBack(storePath, to, size, key)
+	if len(names) == 0 {
+		return 0, lost
+	}
 	if err := os.MkdirAll(to, 0o700); err != nil {
-		return 0, err
+		return 0, errors.Join(lost, err)
 	}
 	bad := map[string]error{}
 	for _, name := range names {
@@ -85,7 +82,7 @@ func keepFiles(storePath, backupDir string, key []byte, now time.Time) (int, err
 			continue
 		}
 		if err := sealFile(data, to, name, key); err != nil {
-			bad[name] = err
+			bad[name] = mend(data, to, name, key, err)
 		}
 	}
 	look := map[string]bool{names[newest]: true}
@@ -95,6 +92,10 @@ func keepFiles(storePath, backupDir string, key []byte, now time.Time) (int, err
 	}
 	for name := range look {
 		if bad[name] != nil {
+			continue
+		}
+		if err := whole(data, name); err != nil {
+			bad[name] = mend(data, to, name, key, err)
 			continue
 		}
 		err := openCopy(to, name, key, io.Discard)
@@ -110,10 +111,114 @@ func keepFiles(storePath, backupDir string, key []byte, now time.Time) (int, err
 	}
 	for _, name := range names {
 		if err := bad[name]; err != nil { // one is enough to read: a full disk would name them all
-			return len(names) - len(bad), fmt.Errorf("%d of %d photos and papers are not in it: %w", len(bad), len(names), err)
+			return len(names) - len(bad), errors.Join(lost, fmt.Errorf("%d of %d photos and papers could not be backed up: %w", len(bad), len(names), err))
 		}
 	}
-	return len(names), nil
+	return len(names), lost
+}
+
+// bringBack puts back from the backup every file a row names and the hub no longer has (have), and says so for a night.
+func bringBack(storePath, from string, have map[string]int64, key []byte) error {
+	named, err := namedFiles(storePath)
+	if err != nil {
+		return fmt.Errorf("photos and papers were not compared with the store: %w", err)
+	}
+	back, gone := 0, 0
+	var why error
+	for name := range named {
+		if _, ok := have[name]; ok {
+			continue
+		}
+		if err := putBack(filepath.Dir(storePath), from, name, key); err != nil {
+			gone, why = gone+1, err
+			continue
+		}
+		back++
+	}
+	switch {
+	case gone > 0:
+		return fmt.Errorf("%d photos or papers are missing on the hub and not in the backup, %d were put back: %w", gone, back, why)
+	case back > 0:
+		return fmt.Errorf("%d photos or papers were missing on the hub and are put back from the backup", back)
+	}
+	return nil
+}
+
+// namedFiles are the files the store's shares, notes and things hold, by the newest version of each row.
+func namedFiles(storePath string) (map[string]bool, error) {
+	db, err := open(storePath)
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	rows, err := db.Query(`SELECT data FROM current JOIN changes USING (seq) WHERE current.tbl IN ('shares','notes','things') AND NOT deleted`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	names := map[string]bool{}
+	add := func(name string) {
+		if uploadName.MatchString(name) {
+			names[name] = true
+		}
+	}
+	for rows.Next() {
+		var data []byte
+		if err := rows.Scan(&data); err != nil {
+			return nil, err
+		}
+		var r struct {
+			FileRef string
+			Files   []struct{ SHA256 string }
+		}
+		if json.Unmarshal(data, &r) != nil {
+			continue // a bad row names nothing; the pages say so
+		}
+		add(strings.TrimPrefix(r.FileRef, "sha256:"))
+		for _, f := range r.Files {
+			add(f.SHA256)
+		}
+	}
+	return names, rows.Err()
+}
+
+// putBack makes the hub's own file again from its sealed copy.
+func putBack(data, from, name string, key []byte) error {
+	dir := filepath.Join(data, filesDir)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	return replace(filepath.Join(dir, name), func(w io.Writer) error { return openCopy(from, name, key, w) })
+}
+
+// mend puts a damaged file back when there is a good copy. It returns what was wrong, for the card of the night.
+func mend(data, from, name string, key []byte, why error) error {
+	if !errors.Is(why, errFileDamaged) {
+		return why
+	}
+	if err := putBack(data, from, name, key); err != nil {
+		return fmt.Errorf("%w, and there is no good copy: %w", why, err)
+	}
+	return fmt.Errorf("%w; it is put back from the backup", why)
+}
+
+var errFileDamaged = errors.New("damaged on the hub")
+
+// whole fails when the hub's file is not the one its name says.
+func whole(data, name string) error {
+	f, err := os.Open(filepath.Join(data, filesDir, name))
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return err
+	}
+	if hex.EncodeToString(h.Sum(nil)) != name {
+		return fmt.Errorf("file %s is %w", name, errFileDamaged)
+	}
+	return nil
 }
 
 // keepSmall seals the small files, each only when it changed.
@@ -150,7 +255,7 @@ func sealFile(data, to, name string, key []byte) error {
 			return err
 		}
 		if hex.EncodeToString(h.Sum(nil)) != name {
-			return fmt.Errorf("file %s is damaged on the hub", name)
+			return fmt.Errorf("file %s is %w", name, errFileDamaged)
 		}
 		return nil
 	})

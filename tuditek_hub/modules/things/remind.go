@@ -158,8 +158,9 @@ func (m *Module) reminders() (map[string]Told, map[string]store.Change, error) {
 		rows[c.ID] = c
 		if c.ID != morningRow && !strings.HasPrefix(c.ID, cardRow) {
 			var t Told
-			if err := json.Unmarshal(c.Data, &t); err != nil {
-				return nil, nil, err
+			if json.Unmarshal(c.Data, &t) != nil {
+				store.Skip(c) // one bad row never takes the rest down
+				continue
 			}
 			state[c.ID] = t
 		}
@@ -190,7 +191,7 @@ func (m *Module) keepState(rows map[string]store.Change, was, now map[string]Tol
 // refresh makes the feeds show the cards that stand. A card is posted again only when its words change, so one that was
 // swiped away stays away. Call it with m.mu held.
 func (m *Module) refresh() error {
-	if len(m.feeds) == 0 {
+	if len(m.feeds) == 0 || m.zone == nil { // no day yet: Remind's first look shows them
 		return nil
 	}
 	st, err := m.load()
@@ -212,8 +213,10 @@ func (m *Module) refresh() error {
 		if was, ok := rows[id]; ok && !was.Deleted && bytes.Equal(was.Data, b) {
 			continue
 		}
+		shown := c
+		shown.Ring = c.ID // one ring for the whole day's card; not in what is kept, or an update would show a swiped-away card again
 		for _, f := range m.feeds {
-			if err := f.Post(c); err != nil {
+			if err := f.Post(shown); err != nil {
 				return err
 			}
 		}
@@ -268,10 +271,17 @@ func (m *Module) tick() error {
 	return m.refresh()
 }
 
-// Remind starts the reminders: cards go to feeds, days are zone's. It returns when ctx ends.
-func (m *Module) Remind(ctx context.Context, zone func() *time.Location, feeds ...*feed.Feed) {
+// Feeds says where the cards go from now on.
+func (m *Module) Feeds(feeds ...*feed.Feed) {
 	m.mu.Lock()
-	m.zone, m.feeds = zone, feeds
+	defer m.mu.Unlock()
+	m.feeds = feeds
+}
+
+// Remind starts the reminders; days are zone's. It returns when ctx ends.
+func (m *Module) Remind(ctx context.Context, zone func() *time.Location) {
+	m.mu.Lock()
+	m.zone = zone
 	m.mu.Unlock()
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()

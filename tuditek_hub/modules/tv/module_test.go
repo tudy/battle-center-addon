@@ -257,7 +257,7 @@ func TestTheTVMayAskFromItsOwnFile(t *testing.T) {
 		method, path string
 		code         int
 		open         string
-	}{{"OPTIONS", path, 204, "*"}, {"GET", path, 401, "*"}, {"OPTIONS", "/v1/changes", 401, ""}} {
+	}{{"OPTIONS", path, 204, "*"}, {"GET", path, 401, "*"}, {"OPTIONS", "/v1/live", 204, "*"}, {"OPTIONS", "/v1/changes", 401, ""}} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(c.method, c.path, nil))
 		if w.Code != c.code || w.Header().Get("Access-Control-Allow-Origin") != c.open {
@@ -280,5 +280,17 @@ func BenchmarkAnswer(b *testing.B) {
 		if _, err := read(s, hubsync.Viewer{Household: true}, time.Now()); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+// A workout started in Liftz is on the TV, without the name of the routine behind it.
+func TestAWorkoutFromLiftzIsCalledWorkout(t *testing.T) {
+	x := start(t)
+	x.put("routines", "liftz", `{"id":"liftz","name":"Liftz"}`)
+	x.put("steps", "w", `{"id":"w","routineId":"liftz","order":0,"name":"Workout","seconds":2700,"minSeconds":2700}`)
+	at := time.Now().UnixMilli() - 1000
+	x.put("runs", "1", fmt.Sprintf(`{"id":"1","routineId":"liftz","startedAt":%d,"stepStartedAt":%d,"currentStepId":"w"}`, at, at))
+	if a := x.get(); a.Run == nil || a.Run.Name != "Workout" {
+		t.Fatalf("%+v", a.Run)
 	}
 }

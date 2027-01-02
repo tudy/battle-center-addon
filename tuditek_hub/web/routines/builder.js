@@ -18,7 +18,8 @@
 
   // ---- reading ----
   const byOrder = (a, b) => (a.order || 0) - (b.order || 0) || (a.id < b.id ? -1 : 1);
-  const routines = () => B.all('routines').sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
+  const LIFTZ = 'liftz'; // the routine that Liftz runs by itself: no list shows it
+  const routines = () => B.all('routines').filter(r => r.id !== LIFTZ).sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
   const routine = () => B.get('routines', S.routine);
   const stepsOf = id => B.all('steps').filter(s => s.routineId === id).sort(byOrder);
   const step = () => B.get('steps', S.step);
@@ -49,11 +50,12 @@
   }
 
   function copyRoutine(id) {
-    const r = B.get('routines', id), to = B.newId('r'), rows = [{ table: 'routines', id: to, data: { ...r, id: to, name: (r.name + ' copy').slice(0, 40) } }];
-    for (const [table, prefix] of [['steps', 's'], ['schedules', 'sch'], ['routine_starts', 'st']])
-      for (const x of of(table, id)) { const n = B.newId(prefix); rows.push({ table, id: n, data: { ...x, id: n, routineId: to } }); }
-    Object.assign(S, { routine: to, step: null });
-    change(rows, 'Made “' + rows[0].data.name + '”. It starts at the same times.');
+    const r = B.get('routines', id), to = B.newId('r'), rows = [{ table: 'routines', id: to, data: { ...r, id: to, name: (r.name.slice(0, 35) + ' copy'), start: 'ask', taskId: null } }];
+    for (const x of of('steps', id)) { const n = B.newId('s'); rows.push({ table: 'steps', id: n, data: { ...x, id: n, routineId: to } }); }
+    Object.assign(S, { routine: to, step: null, pane: 'mid' });
+    // it starts only when you tap and ticks no habit, so trying a change never disturbs the real one
+    change(rows, 'Made “' + rows[0].data.name + '”. It starts only when you tap it.');
+    focus('r.name');
   }
 
   function removeRoutine(id) {
@@ -82,24 +84,23 @@
 
   // ---- what the house does in a step ----
   const HOUSE = {
-    'Lights scene': { domain: 'scene', which: 'Scene', does: [['turn_on', 'Switch to it']] },
-    Heat: { domain: 'climate', which: 'Thermostat', does: [['set_temperature', 'Warm to a temperature']] },
-    Dyson: { domain: 'fan', which: 'Fan', does: [['turn_on', 'Turn it on'], ['turn_off', 'Turn it off']] },
-    Vacuum: { domain: 'vacuum', which: 'Vacuum', does: [['start', 'Start cleaning'], ['return_to_base', 'Go back to the dock']] },
-    'TV, Sonos': { domain: 'media_player', which: 'Screen or speaker', does: [['turn_off', 'Turn it off'], ['turn_on', 'Turn it on'], ['media_pause', 'Pause it'], ['media_play', 'Play']] },
+    'Lights scene': { domain: 'scene', which: 'Scene' }, Heat: { domain: 'climate', which: 'Thermostat' }, Dyson: { domain: 'fan', which: 'Fan' },
+    Vacuum: { domain: 'vacuum', which: 'Vacuum' }, 'TV, Sonos': { domain: 'media_player', which: 'Screen or speaker' },
   };
+  const does = k => window.RoutineActions.does(k.domain), startOf = ([, , service, n]) => ({ service, data: n ? { [n.key]: n.to(n.start) } : {} }); // what a choice sets
   const inDomain = d => catalog.entities.filter(e => e.domain === d);
   const makeAction = (domain, service, entityId, data) => ({ phase: 'start', kind: 'ha.service', args: { domain, service, entityId: [entityId], data: data || {} } });
   function houseAction(kind) {
     const k = HOUSE[kind], all = k ? inDomain(k.domain) : [];
     if (!all.length) return [];
     const first = all.find(e => (kind === 'Lights scene' ? /relax/i : /tv/i).test(e.name)) || all[0];
-    return [makeAction(k.domain, k.does[0][0], first.entityId, kind === 'Heat' ? { temperature: 20 } : {})];
+    const { service, data } = startOf(does(k)[0]);
+    return [makeAction(k.domain, service, first.entityId, data)];
   }
   const actionsOf = s => R.list(s.actions);
   const ruling = s => { const k = HOUSE[R.told(s).kind]; return k ? actionsOf(s).findIndex(a => a.kind === 'ha.service' && a.args && a.args.domain === k.domain) : -1; };
   function setRuling(id, patch) {
-    const s = B.get('steps', id), k = HOUSE[R.told(s).kind], list = actionsOf(s).slice(), i = ruling(s), was = i < 0 ? makeAction(k.domain, k.does[0][0], '') : list[i];
+    const s = B.get('steps', id), k = HOUSE[R.told(s).kind], list = actionsOf(s).slice(), i = ruling(s), was = i < 0 ? makeAction(k.domain, does(k)[0][2], '') : list[i];
     const next = { ...was, args: { ...was.args, ...patch } };
     if (i < 0) list.push(next); else list[i] = next;
     saveStep(id, { actions: list });
@@ -107,16 +108,16 @@
   function houseRows(s, kind) {
     const k = HOUSE[kind];
     if (!k) return null;
-    const all = inDomain(k.domain), a = actionsOf(s)[ruling(s)], x = a ? a.args : { service: k.does[0][0], entityId: [], data: {} }, on = (x.entityId || [])[0], data = x.data || {};
+    const all = inDomain(k.domain), a = actionsOf(s)[ruling(s)], x = a ? a.args : { ...startOf(does(k)[0]), entityId: [] }, on = (x.entityId || [])[0], data = x.data || {};
     if (!all.length && !a) return h('div', null, h('p.notice', null, catalog.ok ? 'Home Assistant shows none to pick.' : 'Home Assistant did not answer, so there is nothing to pick right now.'));
     const name = e => (all.find(x => x.entityId === e) || {}).name || (e ? e.split('.')[1].replace(/_/g, ' ') : 'Choose');
-    const say = (k.does.find(d => d[0] === x.service) || [0, x.service])[1], fade = Math.round((data.transition || 0) / 60);
+    const now = does(k).find(d => d[2] === x.service) || [0, x.service], n = now[3], level = n && data[n.key] !== undefined ? n.from(data[n.key]) : '?', fade = Math.round((data.transition || 0) / 60);
     const withData = (key, v) => { const { [key]: gone, ...rest } = data; setRuling(s.id, { data: v ? { ...rest, [key]: v } : rest }); };
     return [
-      row(k.which, '', value(k.which, name(on), () => all.map(e => ({ label: e.name, sub: e.area, on: e.entityId === on, go: () => setRuling(s.id, { entityId: [e.entityId], service: x.service }) })), all.length > 10 ? { find: 'Search' } : {})),
-      k.does.length > 1 && row('Do', '', value('Do', say, k.does.map(([service, label]) => ({ label, on: service === x.service, go: () => setRuling(s.id, { service }) })))),
+      row(k.which, '', value(k.which, name(on), () => all.map(e => ({ label: e.name, sub: e.area, on: e.entityId === on, go: () => setRuling(s.id, { ...(a ? {} : { data }), entityId: [e.entityId], service: x.service }) })), all.length > 10 ? { find: 'Search' } : {})),
+      does(k).length > 1 && row('Do', '', value('Do', now[1], does(k).map(d => ({ label: d[1], on: d === now, go: () => d !== now && setRuling(s.id, startOf(d)) })))),
       kind === 'Lights scene' && row('Fades over', '', value('Fades over', fade ? fade + ' min' : 'At once', [0, 1, 5, 10, 20, 30].map(m => ({ label: m ? m + ' min' : 'At once', on: m === fade, go: () => withData('transition', m * 60) })))),
-      kind === 'Heat' && row('Warm to', '', value('Warm to', (data.temperature ?? '?') + '°', Array.from({ length: 12 }, (_, i) => 15 + i).map(t => ({ label: t + '°', on: t === data.temperature, go: () => withData('temperature', t) })))),
+      n && row(n.label, '', value(n.label, level + n.unit, Array.from({ length: (n.max - n.min) / n.step + 1 }, (_, i) => n.min + i * n.step).map(t => ({ label: t + n.unit, on: t === level, go: () => withData(n.key, n.to(t)) })))),
     ];
   }
 
@@ -323,7 +324,7 @@
     const more = e => menu(e.currentTarget, [{ icon: 'copy', label: 'Make a copy', go: () => copyRoutine(r.id) }, { icon: 'trash', label: 'Delete this routine', danger: true, go: () => removeRoutine(r.id) }]);
     return [
       h('div.head.wrap', null, h('button.rn-btn.quiet.back', { onclick: () => open({ pane: 'list' }) }, icon('chevl', 16), 'Back'),
-        field('Routine name', r.name, v => v.trim() && saveRoutine(r.id, { name: v.trim() }), { cls: 'title', f: 'r.name', max: 40 }),
+        field('Routine name', r.name, v => v.trim() && saveRoutine(r.id, { name: v.trim() }), { cls: 'title', f: 'r.name', max: 40, tag: 'textarea' }),
         h('div.icos', null, undoButton(), h('button.rn-btn.quiet.ico', { 'aria-label': 'More for ' + r.name, 'aria-haspopup': 'menu', f: 'r.more', onclick: more }, icon('more')),
           h('button.rn-btn.primary', { f: 'start', onclick: () => play(r) }, icon('play', 15), 'Start'))),
       h('div.sum', null, h('span.t', null, String(T), h('small', null, ' min')), h('span.s', null, (r.leaveBy || from !== null || !waysOf(r.id).length ? when : startText(r.id)) + ' · ' + lastText(lastRun(r.id)))),
@@ -388,12 +389,14 @@
       await B.look();
       show(null);
       draw();
+      followed();
     } catch (e) { return show(e.kind === 'badKey' ? 'badKey' : 'error'); }
     await loadHouse();
     if (!busy()) draw();
   }
 
   window.RoutineParts.onPaint(paint);
+  const followed = () => window.RoutinePlayer.watch(B.all('runs').filter(r => r.routineId !== LIFTZ)); // a run that goes on stands in the bar on top
   window.RoutinePage = { S, open, change, dayOf, stepsOf };
   B.onState((state, text) => {
     $('notice').hidden = state === 'back' || state === 'refused';
@@ -406,9 +409,9 @@
   $('key-form').addEventListener('submit', e => { e.preventDefault(); localStorage.setItem('hubKey', $('key-input').value.trim()); $('key-input').value = ''; load(); });
   addEventListener('keydown', e => {
     if (document.querySelector('.pl')) return; // the player is open
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !(e.target.matches('input') && e.target.value !== e.target.dataset.was)) { e.preventDefault(); undo(); }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !(e.target.matches('input, textarea') && e.target.value !== e.target.dataset.was)) { e.preventDefault(); undo(); }
     if (e.key === 'Escape' && S.step) open({ step: null, pane: 'mid' });
   });
   addEventListener('beforeunload', e => { if (B.unsent) e.preventDefault(); });
-  load().then(() => B.watch(() => { if (!busy()) draw(); }));
+  load().then(() => B.watch(() => { followed(); if (!busy()) draw(); }));
 })();

@@ -11,7 +11,28 @@
     { id: 'notify', label: 'Notify' },
     { id: 'routine', label: 'Start another routine', endOfLast: true },
   ];
-  const SAID = { media_pause: 'pause', media_play: 'play', return_to_base: 'back to the dock' };
+  // What each kind of device can do, for this picker and for the builder's own house steps: [id, words, Home Assistant's service, its number].
+  // A number: what it is called, its unit, from, to, step, what a new one starts at, the service's field and how it is written there.
+  const same = n => n;
+  const TEMPERATURE = { label: 'Warm to', unit: '°', min: 15, max: 26, step: 1, start: 20, key: 'temperature', to: same, from: same };
+  const VOLUME = { label: 'Volume', unit: '%', min: 5, max: 100, step: 5, start: 30, key: 'volume_level', to: n => n / 100, from: v => Math.round(v * 100) };
+  const SPEED = { label: 'Speed', unit: '%', min: 10, max: 100, step: 10, start: 50, key: 'percentage', to: same, from: same };
+  const BRIGHTNESS = { label: 'Brightness %', unit: '%', min: 1, max: 100, step: 1, start: 100, key: 'brightness_pct', to: same, from: same };
+  const COLOR = { label: 'Colour', color: true, start: '#ffb46b', key: 'rgb_color', to: hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)) };
+  const ON = ['on', 'Turn it on', 'turn_on'], OFF = ['off', 'Turn it off', 'turn_off'];
+  const DOES = {
+    light: [ON, OFF, ['brightness', 'Set the brightness', 'turn_on', BRIGHTNESS], ['color', 'Set the colour', 'turn_on', COLOR]],
+    scene: [['activate', 'Switch to it', 'turn_on']],
+    script: [['run', 'Run it', 'turn_on']],
+    button: [['press', 'Press it', 'press']],
+    climate: [['warm', 'Warm to a temperature', 'set_temperature', TEMPERATURE], OFF],
+    fan: [ON, OFF, ['speed', 'Set the speed', 'set_percentage', SPEED]],
+    vacuum: [['clean', 'Start cleaning', 'start'], ['dock', 'Go back to the dock', 'return_to_base']],
+    media_player: [OFF, ON, ['pause', 'Pause it', 'media_pause'], ['play', 'Play', 'media_play'], ['volume', 'Set the volume', 'volume_set', VOLUME]],
+    cover: [['open', 'Open it', 'open_cover'], ['close', 'Close it', 'close_cover']],
+  };
+  const does = domain => DOES[domain] || [ON, OFF];
+  const SAID = { media_pause: 'pause', media_play: 'play', return_to_base: 'back to the dock', open_cover: 'open', close_cover: 'closed' };
   const PHASES = [['start', 'When it starts'], ['end', 'When it ends']];
 
   const el = (tag, cls, text) => {
@@ -68,6 +89,9 @@
       const pct = x.data && x.data.brightness_pct;
       if (domain === 'scene') return 'Scene ' + name + (x.data && x.data.transition ? ' over ' + Math.round(x.data.transition / 60) + ' min' : '');
       if (x.service === 'set_temperature') return name + ' to ' + (x.data || {}).temperature + '°';
+      if (x.service === 'volume_set') return name + ' volume ' + VOLUME.from((x.data || {}).volume_level) + '%';
+      if (x.service === 'set_percentage') return name + ' speed ' + (x.data || {}).percentage + '%';
+      if (x.data && x.data.rgb_color) return name + ' in a colour';
       if (x.service !== 'turn_on' && x.service !== 'turn_off') return name + ' ' + (SAID[x.service] || String(x.service).replace(/_/g, ' '));
       if (pct) return name + ' ' + pct + '%';
       return name + (x.service === 'turn_off' ? ' off' : ' on');
@@ -86,7 +110,7 @@
     return a.kind;
   }
 
-  // The lights form: the catalog's entities grouped by area, On / Off / Brightness (or Activate for a scene).
+  // The lights form: the catalog's entities by room, and what the picked one can do.
   function lightsForm(ctx) {
     if (!ctx.catalogOk) {
       const retry = button('Try again', () => ctx.retryCatalog(), '');
@@ -102,8 +126,9 @@
       };
     }
     const groups = new Map();
-    for (const e of ctx.entities) {
-      const area = e.area || 'No area';
+    const inRooms = ctx.entities.some(e => e.area) ? [...ctx.entities].sort((a, b) => !a.area - !b.area || a.area.localeCompare(b.area) || a.name.localeCompare(b.name)) : ctx.entities;
+    for (const e of inRooms) {
+      const area = e.area || 'No room';
       if (!groups.has(area)) groups.set(area, []);
       groups.get(area).push(e);
     }
@@ -117,31 +142,35 @@
     }
     const act = el('select');
     act.setAttribute('aria-label', 'Action');
-    const pct = numberInput('Brightness %', 100, 1, 100);
-    const pctWrap = field('Brightness %', pct);
+    const number = el('div');
     const byId = id => ctx.entities.find(e => e.entityId === id);
+    const picked = () => does((byId(entity.value) || {}).domain).find(d => d[0] === act.value);
+    let input = null;
+    const drawNumber = () => {
+      const n = (picked() || [])[3];
+      input = !n ? null : n.color ? el('input') : numberInput(n.label, n.start, n.min, n.max);
+      if (n && n.color) { input.type = 'color'; input.value = n.start; input.setAttribute('aria-label', n.label); }
+      number.hidden = !n;
+      number.replaceChildren(...(n ? [field(n.label + (n.unit === '°' ? ', °' : n.unit && !n.label.endsWith('%') ? ', %' : ''), input)] : []));
+    };
     const refresh = () => {
       const e = byId(entity.value);
-      const opts = !e ? [] : e.domain === 'scene' ? [['activate', 'Activate']]
-        : e.domain === 'light' ? [['on', 'On'], ['off', 'Off'], ['brightness', 'Brightness']]
-        : [['on', 'On'], ['off', 'Off']];
-      act.replaceChildren(...opts.map(([v, t]) => new Option(t, v)));
-      pctWrap.hidden = act.value !== 'brightness';
+      act.replaceChildren(...(e ? does(e.domain) : []).map(([v, t]) => new Option(t, v)));
+      drawNumber();
     };
     entity.addEventListener('change', refresh);
-    act.addEventListener('change', () => { pctWrap.hidden = act.value !== 'brightness'; });
+    act.addEventListener('change', drawNumber);
     refresh();
     return {
-      nodes: [field('Light or device', entity), field('Action', act), pctWrap],
+      nodes: [field('Light or device', entity), field('Action', act), number],
       build: () => {
         const e = byId(entity.value);
         if (!e) throw new Error('Pick a light or device first.');
-        let service = act.value === 'off' ? 'turn_off' : 'turn_on';
-        let data = {};
-        if (act.value === 'brightness') {
-          const n = Number(pct.value);
-          if (!Number.isInteger(n) || n < 1 || n > 100) throw new Error('Brightness must be a whole number from 1 to 100.');
-          data = { brightness_pct: n };
+        const [, , service, n] = picked(), data = {};
+        if (n) {
+          const v = n.color ? input.value : Number(input.value);
+          if (!n.color && !(Number.isInteger(v) && v >= n.min && v <= n.max)) throw new Error(n.label.replace(' %', '') + ' must be a whole number from ' + n.min + ' to ' + n.max + '.');
+          data[n.key] = n.to(v);
         }
         return { kind: 'ha.service', args: { domain: e.domain, service, entityId: [e.entityId], data } };
       },
@@ -282,5 +311,5 @@
     return root;
   }
 
-  window.RoutineActions = { panel, label };
+  window.RoutineActions = { panel, label, does };
 })();

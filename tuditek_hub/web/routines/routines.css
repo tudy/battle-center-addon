@@ -47,10 +47,11 @@ main>*{min-width:0}
 #page input[type=time]{width:150px}
 #page input.big-in{font-size:max(17px,var(--fs))}
 #page input.narrow{width:72px}
-#page input.title{flex:1 1 180px;width:100%;min-width:0;height:48px;margin-left:-8px;padding:0 8px;background:none;color:var(--rn-text);text-align:left;font:500 var(--h1)/48px var(--rn-font-display);text-overflow:ellipsis}
+#page .title{flex:1 1 180px;width:100%;min-width:0;height:48px;margin-left:-8px;padding:0 8px;background:none;color:var(--rn-text);text-align:left;font:500 var(--h1)/48px var(--rn-font-display);text-overflow:ellipsis}
+#page textarea.title{height:auto;min-height:48px;field-sizing:content;resize:none;border:0;line-height:1.15;overflow-wrap:anywhere}
 #page input.title.small{font-size:26px;height:38px;line-height:38px}
-#page input.title:hover{background:var(--rn-pc-hover)}
-#page input:focus{background:var(--rn-field);outline:2px solid var(--rn-accent-text);outline-offset:-2px}
+#page .title:hover{background:var(--rn-pc-hover)}
+#page :is(input,textarea):focus{background:var(--rn-field);outline:2px solid var(--rn-accent-text);outline-offset:-2px}
 .val{display:inline-flex;align-items:center;justify-content:flex-end;gap:6px;min-height:var(--ctl);min-width:var(--ctl);margin-right:-8px;padding:0 8px;border:0;border-radius:var(--rn-radius-control);background:none;color:var(--rn-accent-text);font:400 var(--fs-ctl)/1.25 var(--rn-font-body);text-align:right;cursor:pointer}
 .val:hover,.val[aria-expanded=true]{background:var(--rn-pc-hover-part)}
 .sw{position:relative;flex:none;width:max(40px,var(--ctl));height:var(--ctl);padding:0;border:0;border-radius:var(--rn-radius-control);background:none;cursor:pointer}
@@ -106,7 +107,8 @@ main>*{min-width:0}
 .step .at{width:64px;flex:none;font-size:14px;color:var(--rn-text-muted);font-variant-numeric:tabular-nums}
 .nm{flex:1;min-width:0}
 .nm b{font-weight:500}
-.nm>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nm>*{display:block;overflow-wrap:anywhere}
+.nm .s{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .drop::before,.drop-end::before{content:"";position:absolute;z-index:2;left:0;right:0;top:-2px;height:3px;background:var(--mark)}
 .drop-end::before{top:auto;bottom:-2px}
 .dragged{opacity:.35}
@@ -168,7 +170,7 @@ main>*{min-width:0}
   #page.lift #list{display:none}
   .lift #mid .back{display:inline-flex}
   .lift #mid .head{flex-wrap:wrap}
-  .lift #mid .title{order:3;flex-basis:100%}
+  .lift #mid .title.title{order:3;flex-basis:100%}
   .step .at{display:none}
 }
 /* one at a time: the list, the routine with its settings under it, then the picked step or day */
@@ -179,7 +181,7 @@ main>*{min-width:0}
   #page.at-mid #side{display:block;margin-top:28px}
   .back.back{display:inline-flex}
   .head.wrap{flex-wrap:wrap}
-  .head.wrap .title{order:3;flex-basis:100%}
+  #page .head.wrap .title{order:3;flex-basis:100%}
   .lift #mid .quick{display:inline-flex}
 }
 /* a set on two lines: what it is, then its numbers */

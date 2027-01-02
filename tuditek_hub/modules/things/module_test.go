@@ -21,6 +21,7 @@ import (
 
 	"github.com/tudy/tuditek-hub/core/search"
 	"github.com/tudy/tuditek-hub/core/store"
+	"github.com/tudy/tuditek-hub/modules/share"
 )
 
 type fixture struct {
@@ -376,5 +377,65 @@ func TestSearchRows(t *testing.T) {
 	}
 	if k := slices.Sorted(maps.Keys(got[0].Fields)); !slices.Equal(k, []string{"maker", "model", "place", "serial", "tags"}) {
 		t.Errorf("searched fields: %v", k)
+	}
+}
+
+// VG1: a receipt that was shared goes onto a thing with its warranty, both or neither.
+func TestKeepShared(t *testing.T) {
+	f := newFixture(t)
+	f.do("PUT", "/v1/things/t1", `{"name":"Kettle"}`)
+	f.do("PUT", "/v1/things/gone", `{"name":"Old"}`)
+	if err := os.MkdirAll(f.m.files, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	put := func(name string, data []byte) share.Kept {
+		if err := os.WriteFile(filepath.Join(f.m.files, name), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return share.Kept{SHA: name, Name: name + ".pdf"}
+	}
+	bill, page := put("aa", []byte("%PDF-1.7 bill")), put("bb", []byte("<!DOCTYPE html>"))
+	set := map[string]any{"warranty": "2028-12-24", "boughtOn": "2026-12-24", "price": 9039.0, "shop": "Kettle shop"}
+	thing := func() Thing {
+		t.Helper()
+		st, err := f.m.load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		x, _ := st.find(f.who, "t1")
+		return x
+	}
+	was := thing()
+	for _, c := range []struct {
+		name, id string
+		who      Caller
+		k        share.Kept
+		set      map[string]any
+		want     string
+	}{
+		{"a device of the house", "t1", Caller{Key: "device", People: 1}, bill, set, "may not open"},
+		{"a field no receipt fills", "t1", f.who, bill, map[string]any{"name": "x"}, "fills in"},
+		{"a day that is none", "t1", f.who, bill, map[string]any{"warranty": "soon"}, "warranty"},
+		{"a file no thing takes", "t1", f.who, page, set, "JPEG"},
+		{"no such thing", "t9", f.who, bill, set, "not there"},
+	} {
+		if err := f.m.KeepShared(c.who, c.id, c.k, c.set); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+	if !reflect.DeepEqual(was, thing()) {
+		t.Errorf("a refusal changed the thing: %+v", thing())
+	}
+	for range 2 { // a lost answer, sent again
+		if err := f.m.KeepShared(f.who, "t1", bill, set); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, _ := json.Marshal(thing())
+	var got map[string]any
+	_ = json.Unmarshal(b, &got)
+	holds(t, "thing", got, map[string]any{"warranty": "2028-12-24", "boughtOn": "2026-12-24", "price": 9039.0, "shop": "Kettle shop"})
+	if fs := thing().Files; len(fs) != 1 || fs[0].Kind != "receipt" || fs[0].SHA256 != "aa" || fs[0].Name != "aa.pdf" {
+		t.Errorf("files: %+v", fs)
 	}
 }

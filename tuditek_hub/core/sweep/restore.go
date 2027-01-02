@@ -24,12 +24,21 @@ func Restore(backupDir, dataDir string, key []byte) (string, int, error) {
 	if err != nil {
 		return "", 0, err
 	}
-	used, rows, err := "", []byte(nil), errors.New("no sealed backup in "+backupDir)
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		return "", 0, err
+	}
+	rows := db + ".copy" // the store gets its own name last
+	defer os.Remove(rows)
+	used, err := "", errors.New("no sealed backup in "+backupDir)
 	for _, e := range slices.Backward(entries) { // sorted by name, so by date
 		if !sweptName.MatchString(e.Name()) {
 			continue
 		}
-		if rows, err = crypt.ReadFile(filepath.Join(backupDir, e.Name()), key); err == nil {
+		err = replace(rows, func(w io.Writer) error { return openStore(filepath.Join(backupDir, e.Name()), key, w) })
+		if err == nil {
+			_, err = testFile(rows)
+		}
+		if err == nil {
 			used = e.Name()
 			break
 		}
@@ -71,6 +80,6 @@ func Restore(backupDir, dataDir string, key []byte) (string, int, error) {
 		n++
 	}
 	// The rows last: until they are there, the same restore can be run again.
-	err = replace(db, func(w io.Writer) error { _, err := w.Write(rows); return err })
+	err = os.Rename(rows, db)
 	return used, n, errors.Join(append(bad, err)...)
 }

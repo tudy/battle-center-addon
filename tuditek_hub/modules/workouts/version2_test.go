@@ -239,7 +239,7 @@ func TestARoutineTheHubStartsLastsAsLongAsItsDay(t *testing.T) {
 	x.put("schedules", `{"id":"s","routineId":"g","time":"07:00","days":[4],"alarm":false}`)
 	at := time.Date(2026, 12, 31, 7, 0, 0, 0, time.UTC)
 	reg := actions.NewRegistry()
-	tr := routines.NewTriggers(x.s, actions.Routes(http.NewServeMux(), x.s, reg), feed.New(x.s, cards.NewRegistry()), func() *time.Location { return time.UTC })
+	tr := routines.NewTriggers(routines.NewPlayer(x.s, actions.Routes(http.NewServeMux(), x.s, reg), feed.New(x.s, cards.NewRegistry()), nil, func() *time.Location { return time.UTC }))
 	tr.Line(mirror.Line{Type: "tick", T: at.UnixMilli()})
 	id := fmt.Sprintf("hub:sched:s:%d", at.UnixMilli())
 	want(t, x.row("runs", id)["lengths"], `{"wo":2700}`)

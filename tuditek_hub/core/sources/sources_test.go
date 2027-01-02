@@ -130,6 +130,7 @@ func call(mux *http.ServeMux, method, path, body string) *httptest.ResponseRecor
 func TestVolumeIsHandedOutOnceAndRecorded(t *testing.T) {
 	t0 := time.UnixMilli(1765900050000)
 	mux, _, _, _ := setup(t, t0)
+	call(mux, "GET", "/v1/actions/pending?device=pc", "") // VF19: the PC is there; an action for one that is not is refused
 
 	// A phone sends pc.volume through the door: queued, not run here.
 	body := `{"key":"k-1","kind":"pc.volume","args":{"device":"pc","mute":true},"issuedAt":` + strconv.FormatInt(time.Now().UnixMilli(), 10) + `,"device":"pc"}`
@@ -165,6 +166,7 @@ func TestVolumeIsHandedOutOnceAndRecorded(t *testing.T) {
 func TestFailedResultPostsLogCard(t *testing.T) {
 	t0 := time.UnixMilli(1765900050000)
 	mux, _, f, _ := setup(t, t0)
+	call(mux, "GET", "/v1/actions/pending?device=pc", "") // VF19: the PC is there; an action for one that is not is refused
 	call(mux, "POST", "/v1/actions", `{"key":"k-3","kind":"pc.pause","args":{"device":"pc","job":"render","id":"r-42"},"issuedAt":`+strconv.FormatInt(time.Now().UnixMilli(), 10)+`,"device":"pc"}`)
 	w := call(mux, "GET", "/v1/actions/pending?device=pc", "")
 	var got []handout

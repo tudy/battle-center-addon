@@ -22,16 +22,20 @@ func New(live, shadow *store.Store) *Copy { return &Copy{live: live, shadow: sha
 // Refresh copies every live change newer than the last refresh and returns how many it copied.
 // The daily sweep calls it; the hub calls it once at start.
 func (c *Copy) Refresh() (int, error) {
-	cs, max, err := c.live.Since(c.seq)
+	top, err := c.live.Newest()
 	if err != nil {
 		return 0, err
 	}
-	cs = slices.DeleteFunc(cs, func(c store.Change) bool { return sync.LiveOnly(c.Table) })
-	if len(cs) > 0 {
-		if _, err := c.shadow.Add(cs); err != nil {
-			return 0, err
+	n := 0
+	for {
+		cs, at, err := c.live.Page(c.seq, top, store.PageSize)
+		if err != nil || len(cs) == 0 {
+			return n, err
 		}
+		cs = slices.DeleteFunc(cs, func(c store.Change) bool { return sync.LiveOnly(c.Table) })
+		if _, err := c.shadow.Add(cs); err != nil {
+			return n, err
+		}
+		c.seq, n = at, n+len(cs)
 	}
-	c.seq = max
-	return len(cs), nil
 }

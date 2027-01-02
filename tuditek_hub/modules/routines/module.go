@@ -2,7 +2,6 @@ package routines
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"slices"
 	"sort"
@@ -26,8 +25,9 @@ func load[T any](s *store.Store, tbl string) ([]T, error) {
 			continue
 		}
 		var v T
-		if err := json.Unmarshal(c.Data, &v); err != nil {
-			return nil, fmt.Errorf("%s %s: %w", tbl, c.ID, err)
+		if json.Unmarshal(c.Data, &v) != nil {
+			store.Skip(c) // one bad row never takes the rest down
+			continue
 		}
 		out = append(out, v)
 	}
@@ -43,6 +43,10 @@ type snapshot struct {
 	starts    []Start
 	today     map[string]int // step id: how long a Workout step lasts if started now; filled by withToday
 }
+
+// liftz is the one-step routine that the phone's Liftz runs for a workout started without one. It runs and syncs like any
+// other, but no list, log or search names it.
+const liftz = "liftz"
 
 func read(s *store.Store) (snapshot, error) {
 	var sn snapshot

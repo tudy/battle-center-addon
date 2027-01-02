@@ -1,12 +1,11 @@
 // The routine player (Runway): the start sheet, the run with its step countdown, and the done screen.
-// The hub owns the fit rule (POST /v1/routines/{id}/plan) and the actions (POST /v1/actions). This page writes the
-// run and step rows through POST /v1/changes. The countdown rules are copied from contract/routines/README.md (rules 2,
-// 3, 4 and 7) so the page can tick each second; contract/routines/cases.json proves the copy (tests/web/routines-player.spec.js).
+// The hub plays the run (contract/routines, "Presses"): this page sends each press, draws the run the hub answers, and reads it
+// again every two seconds, so a press on another device shows here too. What is pressed shows at once: the page has copies of the
+// contract's rules 2, 3 and 7 and of press, and contract/routines/cases.json proves them (tests/web/routines-player.spec.js).
 // Text is set with textContent only, so a name can never inject markup.
 (function () {
   const KEY = 'hubKey';
-  const DEVICE = 'web';
-  const PHONE_ONLY = new Set(['timer.start', 'routine.start']); // the device plays these; the web view does not
+  const LOOK_MS = 2000;
   const $el = (tag, cls, text) => {
     const n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -24,7 +23,6 @@
   const secs = ms => Math.trunc(ms / 1000);
   const mmss = s => Math.floor(Math.abs(Math.trunc(s)) / 60) + ':' + pad(Math.abs(Math.trunc(s)) % 60);
   const clock = ms => { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
-  const localDate = ms => { const d = new Date(ms); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   const sumBy = (xs, f) => xs.reduce((a, x) => a + f(x), 0);
 
   // Contract rules 2 and 3. Inputs are the contract's own field names; seconds are whole numbers.
@@ -38,65 +36,74 @@
       const later = [...new Set(laterIds || [])].map(id => steps.find(s => s.id === id)).filter(Boolean);
       return steps.filter(s => !later.includes(s)).concat(later);
     },
-    // Rule 4, one event on a run row: {kept, run, closed}. kept is in the run's order; closed is the step_run, or null.
-    play: (kept, run, type, at) => {
-      const next = Object.assign({}, run);
-      const i = kept.findIndex(k => k.id === run.currentStepId);
-      const cur = kept[i];
-      const begin = id => Object.assign(next, { currentStepId: id, stepStartedAt: at, extraSeconds: 0, pausedSeconds: 0, pausedAt: null });
-      let closed = null;
-      if (type === 'start') begin(kept[0].id);
-      else if (!cur) return { kept, run, closed };
-      else if (type === 'add') next.extraSeconds += 120;
-      else if (type === 'pause') next.pausedAt = at;
-      else if (type === 'resume') { next.pausedSeconds += secs(at - run.pausedAt); next.pausedAt = null; }
-      else if (type === 'later') {
-        if (i === kept.length - 1) return { kept, run, closed };
-        next.laterIds = (run.laterIds || []).filter(id => id !== cur.id).concat(cur.id);
-        begin(kept[i + 1].id);
-        kept = rules.order(kept, [cur.id]);
-      } else {
-        closed = { id: run.id + ':' + cur.id, runId: run.id, stepId: cur.id, plannedSeconds: cur.planned, extraSeconds: run.extraSeconds,
-          actualSeconds: active(Object.assign({ now: at }, run)), skipped: type === 'skip', at };
-        if (kept[i + 1]) begin(kept[i + 1].id);
-        else Object.assign(next, { finishedAt: at, currentStepId: null, extraSeconds: 0, pausedSeconds: 0, pausedAt: null });
+    // One press: what it makes of a run, or null when it changes nothing. steps is the run's order, over its step_runs.
+    press: ({ steps, run, over, press: p }) => {
+      if (run.finishedAt != null || run.abandoned) return null;
+      const answer = (change, stepRun = null, reopened = null) => ({ run: { ...run, ...change }, stepRun, reopened });
+      if (p.type === 'stop') return answer({ abandoned: true });
+      const cur = steps.findIndex(s => s.id === run.currentStepId), st = steps[cur], open = s => !over.some(o => o.stepId === s.id);
+      if (!st) return null;
+      const at = Math.max(p.at, run.stepStartedAt, run.pausedAt ?? 0);
+      const fresh = s => ({ currentStepId: s.id, stepStartedAt: at, pausedAt: null, pausedSeconds: 0, extraSeconds: 0 });
+      const close = (s, skipped, extraSeconds, actualSeconds) => ({ stepId: s.id, plannedSeconds: s.seconds, extraSeconds, actualSeconds, skipped, at });
+      if (p.stepId !== st.id) {
+        const ahead = steps.slice(cur + 1).find(s => s.id === p.stepId && open(s));
+        return p.type === 'skip' && ahead ? answer({}, close(ahead, true, 0, ahead.seconds)) : null;
       }
-      return { kept, run: next, closed };
+      const spent = active({ ...run, now: at }), rest = steps.slice(cur + 1).filter(open);
+      switch (p.type) {
+        case 'add': return answer({ extraSeconds: run.extraSeconds + 120 });
+        case 'less': return answer({ extraSeconds: Math.min(run.extraSeconds, Math.max(st.seconds + run.extraSeconds - 120, spent, 15) - st.seconds) });
+        case 'pause': return run.pausedAt == null ? answer({ pausedAt: at }) : null;
+        case 'resume': return run.pausedAt == null ? null : answer({ pausedAt: null, pausedSeconds: run.pausedSeconds + secs(at - run.pausedAt) });
+        case 'later': {
+          const to = p.to ? rest.findIndex(s => s.id === p.to) : 0;
+          if (!rest[to]) return null;
+          const off = [st, ...rest.slice(0, to)].map(s => s.id);
+          return answer({ ...fresh(rest[to]), laterIds: [...(run.laterIds ?? []).filter(id => !off.includes(id)), ...off] });
+        }
+        case 'back': {
+          const before = steps[cur - 1], was = before && over.find(o => o.stepId === before.id);
+          if (!before) return null;
+          return answer({ ...fresh(before), ...(was && !was.skipped ? { stepStartedAt: at - was.actualSeconds * 1000, extraSeconds: was.extraSeconds } : {}) }, null, was ? before.id : null);
+        }
+        case 'done': case 'skip':
+          return answer(rest.length ? fresh(rest[0]) : { ...fresh({ id: null }), stepStartedAt: run.stepStartedAt, finishedAt: at }, close(st, p.type === 'skip', run.extraSeconds, spent));
+        default: return null; // "again" is the hub's alone
+      }
     },
   };
 
   async function api(path, opts) {
     const headers = { Authorization: 'Bearer ' + (localStorage.getItem(KEY) || ''), 'Content-Type': 'application/json' };
     const res = await fetch(path, Object.assign({ headers }, opts || {}));
-    if (!res.ok) throw new Error('HTTP ' + res.status);
+    if (!res.ok) throw Object.assign(new Error('HTTP ' + res.status), { status: res.status });
     return res.json();
   }
-  const plan = (routineId, body) => api('/v1/routines/' + routineId + '/plan', { method: 'POST', body: JSON.stringify(body) });
+  const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body) });
+  const plan = (routineId, body) => post('/v1/routines/' + routineId + '/plan', body);
 
-  // ---- saving: rows wait in a queue until the hub answers, so a dropped connection loses nothing ----
-  let queue = [];
-  let session = null; // the open run: {routine, byId, kept, i, run, panel, refs, timer, fired, chipKey}
+  // ---- the run: what the hub last said of it, and the presses it has not answered yet ----
+  let session = null; // the open dialog: {panel, refs, run (it shows the run, not a start sheet), shown, close}
+  let live = null; // {view, queue, sent}: the run that is followed, open or only in the bar on the page
+  let sending = false;
 
-  function runChange(run) {
-    return { table: 'runs', id: run.id, updatedAt: Date.now(), deviceId: DEVICE, deleted: false, data: Object.assign({}, run) };
+  // The run as it is once the hub has taken every press.
+  function shown() {
+    return live.queue.reduce((view, p) => {
+      const over = view.steps.filter(s => s.over).map(s => ({ stepId: s.id, skipped: s.over === 'skipped', actualSeconds: s.spent || 0, extraSeconds: s.extra || 0 }));
+      const res = rules.press({ steps: view.steps, run: view.run, over, press: p });
+      if (!res) return view;
+      const c = res.stepRun;
+      const steps = view.steps.map(s => (c && s.id === c.stepId ? { ...s, over: c.skipped ? 'skipped' : 'done', spent: c.actualSeconds, extra: c.extraSeconds } : s.id === res.reopened ? { ...s, over: undefined } : s));
+      return { ...view, run: res.run, steps: rules.order(steps, res.run.laterIds) };
+    }, live.view);
   }
+  const over = view => view.run.finishedAt != null || view.run.abandoned;
 
-  async function save(changes) {
-    for (const c of changes) {
-      if (c.table === 'runs') queue = queue.filter(q => !(q.table === 'runs' && q.id === c.id));
-      queue.push(c);
-    }
-    if (!queue.length) return true;
-    const batch = queue;
-    queue = [];
-    try {
-      await api('/v1/changes', { method: 'POST', body: JSON.stringify({ changes: batch }) });
-      return true;
-    } catch (err) {
-      queue = batch.concat(queue);
-      say('Not saved yet: the hub did not answer. It is sent again with the next step.');
-      return false;
-    }
+  function follow(view) {
+    live = { view, queue: [], sent: 0 };
+    return live;
   }
 
   function say(text) {
@@ -105,7 +112,60 @@
     session.refs.notice.hidden = !text;
   }
 
-  // ---- step actions: the hub runs them; the web view shows which fired ----
+  const tell = text => { if (session && session.run) say(text); };
+
+  function press(type, more) {
+    const { run } = shown();
+    live.queue.push({ id: newId('press'), type, stepId: run.currentStepId || '', at: Date.now(), ...more });
+    draw();
+    send();
+  }
+
+  // Sends what was pressed, in its order. A press keeps its id, so one that is sent twice counts once.
+  async function send() {
+    if (sending || !live) return;
+    sending = true;
+    const mine = live;
+    try {
+      while (mine.queue.length) {
+        const p = mine.queue[0];
+        try {
+          mine.view = await post('/v1/routines/runs/' + mine.view.run.id + '/press', { ...p, late: Date.now() - p.at });
+          tell('');
+        } catch (e) {
+          if (e.status !== 404) throw e;
+          if (live !== mine) return;
+          live = null; // the run was deleted
+          if (session && session.run) session.close();
+          document.getElementById('running').hidden = true;
+          return window.RoutineParts.say('This run is not there any more.');
+        }
+        mine.queue.shift();
+        mine.sent++;
+        draw();
+      }
+    } catch (e) {
+      tell('Not sent yet: the hub does not answer. What you pressed is kept here and sent when it does.');
+    } finally { sending = false; }
+  }
+
+  // Every two seconds: what was not sent, or else what changed on another device.
+  async function look() {
+    const mine = live;
+    if (!mine || sending) return;
+    if (mine.queue.length) return send();
+    if (over(mine.view) && !session) return;
+    const { sent } = mine;
+    try {
+      const view = await api('/v1/routines/runs/' + mine.view.run.id);
+      if (mine.sent !== sent || mine.queue.length) return; // read before the last press
+      mine.view = view;
+      tell('');
+      draw();
+    } catch (e) { tell('The hub does not answer. The countdown goes on here.'); }
+  }
+
+  // ---- step actions: the hub does them; the page shows what came of each ----
 
   function actionLabel(a) {
     const args = a.args || {};
@@ -114,33 +174,15 @@
       case 'mode.set': return 'Mode: ' + args.mode;
       case 'notify': return args.text || 'Notify';
       case 'task.complete': return 'Tick habit';
-      case 'timer.start': return 'Timer ' + (args.minutes || '') + ' min';
+      case 'timer.start': return (args.label || 'Timer') + ' ' + (args.minutes || '') + ' min';
       case 'routine.start': return 'Start another routine';
       default: return a.kind;
     }
   }
 
-  function fire(step, phase, skipped) {
-    (step.actions || []).forEach((a, k) => {
-      if (a.phase !== phase || (skipped && a.kind === 'task.complete')) return;
-      const run = session.run;
-      const key = run.id + ':' + step.id + ':' + phase + ':' + k;
-      if (PHONE_ONLY.has(a.kind)) return;
-      const args = a.kind === 'task.complete' ? Object.assign({}, a.args, { id: run.id + ':' + step.id + ':task' }) : (a.args || {});
-      api('/v1/actions', { method: 'POST', body: JSON.stringify({ key, kind: a.kind, args, issuedAt: Date.now(), device: '' }) })
-        .then(res => {
-          if (res.status === 'done' || res.status === 'duplicate') session.fired.add(key);
-          renderChips();
-        })
-        .catch(() => {});
-    });
-  }
-
-  const playStep = (s, p) => ({ id: s.id, planned: p.seconds, name: s.name, emoji: s.emoji, optional: !!s.optional, auto: !!s.auto, actions: s.actions || [] });
-
   // ---- the start sheet ----
 
-  function open(entry) {
+  function open() {
     const root = $el('div', 'pl');
     root.setAttribute('role', 'dialog');
     root.setAttribute('aria-modal', 'true');
@@ -149,16 +191,14 @@
     root.append(panel);
     document.body.append(root);
     const close = () => {
-      if (session && session.timer) clearInterval(session.timer);
       session = null;
       root.remove();
       document.removeEventListener('keydown', onKey);
+      draw();
     };
     const onKey = e => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', onKey);
-    session = { routine: entry.routine, byId: {}, kept: [], i: 0, run: null, panel, refs: {}, timer: null, fired: new Set(), chipKey: '', close };
-    for (const s of entry.steps || []) session.byId[s.id] = s;
-    return root;
+    session = { panel, refs: {}, shown: '', close };
   }
 
   function sheetFrame(title, close) {
@@ -174,6 +214,13 @@
     return panel;
   }
 
+  // The routine's own "Leave by", while it is still ahead today.
+  function leaveBy(time) {
+    if (!time) return null;
+    const [h, m] = time.split(':').map(Number), at = new Date().setHours(h, m, 0, 0);
+    return at > Date.now() ? at : null;
+  }
+
   function startFlow(entry) {
     const close = session.close;
     if (!(entry.steps || []).length) {
@@ -183,7 +230,7 @@
     }
     const total = sumBy(entry.steps, s => s.seconds);
     const fullMinutes = Math.max(1, Math.ceil(total / 60));
-    const st = { mode: 'now', minutes: fullMinutes, leaveMs: null, seq: 0, result: null };
+    const st = { mode: 'now', minutes: fullMinutes, leaveMs: leaveBy(entry.routine.leaveBy), seq: 0, result: null };
     const panel = sheetFrame('Start ' + entry.routine.name, close);
     const body = $el('div', 'pl-sheet');
     const modes = $el('div', 'pl-modes choices');
@@ -299,22 +346,21 @@
       if (!res) return;
       const now = Date.now();
       const avail = st.mode === 'leave' ? secs(st.leaveMs - now) : st.mode === 'minutes' ? st.minutes * 60 : total;
-      const kept = res.steps.filter(p => !p.dropped).map(p => {
-        const s = session.byId[p.id];
-        return playStep(s, p);
-      });
-      if (!kept.length) { say('Nothing fits in that time. Give more minutes.'); return; }
-      const run = {
-        id: newId('run'), routineId: entry.routine.id, date: localDate(now), startedAt: now, finishedAt: null,
-        abandoned: false, availableSeconds: avail, leaveByAt: st.mode === 'leave' ? st.leaveMs : null, device: DEVICE,
-        currentStepId: kept[0].id, stepStartedAt: now, pausedAt: null, pausedSeconds: 0, extraSeconds: 0,
-      };
-      session.kept = kept;
-      session.run = run;
-      session.i = 0;
-      save([runChange(run)]);
-      fire(kept[0], 'start');
-      showRun();
+      if (!res.steps.some(p => !p.dropped)) { say('Nothing fits in that time. Give more minutes.'); return; }
+      startBtn.disabled = true;
+      const mine = session;
+      let view;
+      try {
+        view = await post('/v1/routines/' + entry.routine.id + '/start', { at: now, availableSeconds: avail, leaveByAt: st.mode === 'leave' ? st.leaveMs : null });
+      } catch (e) {
+        if (session !== mine) return;
+        startBtn.disabled = false;
+        say('Not started: the hub did not answer. Try again.');
+        return;
+      }
+      follow(view);
+      session.run = true;
+      draw();
     }
 
     drawControl();
@@ -323,15 +369,20 @@
 
   // ---- the run ----
 
+  function notice() {
+    const n = $el('p', 'notice', session.refs.notice ? session.refs.notice.textContent : '');
+    n.setAttribute('role', 'alert');
+    n.hidden = !n.textContent;
+    session.refs.notice = n;
+    return n;
+  }
+
   function buildRun() {
-    const panel = session.panel;
-    panel.replaceChildren();
-    const refs = session.refs;
+    const refs = session.refs, panel = session.panel;
     const top = $el('div', 'pl-top');
-    refs.title = $el('span', 'pl-name', session.routine.name);
+    refs.title = $el('span', 'pl-name');
     refs.pos = $el('span', 'mono');
-    refs.pause = btn('Pause', togglePause);
-    top.append(refs.title, refs.pos, refs.pause, btn('Close', () => session.close()));
+    top.append(refs.title, refs.pos, $el('span', 'sp'), btn('Stop', () => press('stop'), 'danger'), btn('Close', session.close));
     refs.times = $el('p', 'pl-times mono');
     refs.step = $el('h2', 'pl-step');
     refs.big = $el('div', 'pl-big mono');
@@ -341,186 +392,193 @@
     refs.slack = $el('p', 'pl-slack');
     refs.chips = $el('div', 'chips');
     refs.list = $el('ol', 'pl-list');
-    refs.done = btn('Done', () => closeStep(false), 'primary');
-    refs.skip = btn('Skip', () => closeStep(true));
-    refs.add = btn('+2 min', addTime);
-    refs.notice = $el('p', 'notice', '');
-    refs.notice.setAttribute('role', 'alert');
-    refs.notice.hidden = true;
     const main = $el('div', 'pl-main');
-    main.append(refs.times, refs.step, refs.big, refs.track, refs.slack, refs.chips);
+    main.append(refs.times, refs.step, refs.big, refs.track, refs.slack, refs.chips, toldBoxes());
     const side = $el('div', 'pl-side');
     side.append(refs.list);
     const body = $el('div', 'pl-body');
     body.append(main, side);
-    const bottom = $el('div', 'pl-bottom');
-    bottom.append(refs.add, refs.skip, refs.done);
-    panel.append(top, refs.notice, body, bottom);
-    session.chipKey = '';
+    const bottom = $el('div', 'pl-bottom pl-keys');
+    refs.back = btn('Back a step', () => press('back'));
+    refs.later = btn('Do later', () => press('later'));
+    refs.pause = btn('Pause', () => press(shown().run.pausedAt == null ? 'pause' : 'resume'));
+    bottom.append(refs.back, refs.later, btn('\u22122 min', () => press('less')), btn('+2 min', () => press('add')), refs.pause, btn('Skip', () => press('skip')), btn('Done', () => press('done'), 'primary'));
+    panel.replaceChildren(top, notice(), body, bottom);
   }
 
-  function showRun() {
-    buildRun();
-    renderRun();
-    session.timer = setInterval(renderRun, 1000);
+  // What is running at now: the step, its seconds left and those of the steps after it.
+  function clockOf(view, now) {
+    const { run, steps } = view, i = steps.findIndex(s => s.id === run.currentStepId), cur = steps[i];
+    if (!cur) return null;
+    return { i, cur, rem: rules.remaining({ ...run, planned: cur.seconds, extra: run.extraSeconds, now }), rest: sumBy(steps.slice(i + 1).filter(s => !s.over), s => s.seconds) };
+  }
+  const countdown = rem => (rem < 0 ? '+' : '') + mmss(rem);
+
+  // Draws what is followed, in the dialog or in the bar of the page. An auto step moves on at zero (rule 2): the page says so at
+  // the second, the hub by itself within a minute when no page is open.
+  function draw() {
+    if (!live) return;
+    const view = shown(), now = Date.now(), c = over(view) ? null : clockOf(view, now);
+    if (c && c.cur.auto && c.rem <= 0 && view.run.pausedAt == null && ['web', 'hub'].includes(view.run.device)) return press('done', { at: now + c.rem * 1000 });
+    if (view.nextRun && live.view === view) return goOn(view.nextRun);
+    if (session && session.run) c ? drawRun(view, now, c) : drawEnd(view);
+    drawBar(view, c);
   }
 
-  function nowCurrent() {
-    const s = session;
-    const cur = s.kept[s.i];
-    const run = s.run;
-    const now = Date.now();
-    const rem = rules.remaining({ planned: cur.planned, extra: run.extraSeconds, stepStartedAt: run.stepStartedAt, pausedSeconds: run.pausedSeconds, pausedAt: run.pausedAt, now });
-    const rest = sumBy(s.kept.slice(s.i + 1), k => k.planned);
-    return { cur, run, now, rem, rest };
-  }
-
-  function renderRun() {
-    const s = session;
-    if (!s || !s.run || s.i >= s.kept.length) return;
-    const { cur, run, now, rem, rest } = nowCurrent();
-    // Rule 2: an auto step moves on at zero, only on the device that plays the run.
-    if (cur.auto && rem <= 0 && run.pausedAt == null && run.device === DEVICE) { closeStep(false); return; }
-    const refs = s.refs;
-    const over = rem < 0;
-    refs.pos.textContent = (s.i + 1) + '/' + s.kept.length;
+  function drawRun(view, now, { i, cur, rem, rest }) {
+    const { run, steps } = view;
+    if (session.shown !== 'run') { session.shown = 'run'; buildRun(); }
+    const refs = session.refs;
+    refs.title.textContent = view.name;
+    refs.pos.textContent = (i + 1) + '/' + steps.length;
     refs.pause.textContent = run.pausedAt != null ? 'Resume' : 'Pause';
-    refs.step.textContent = cur.emoji + ' ' + cur.name;
-    refs.big.textContent = over ? '+' + mmss(rem) : mmss(rem);
-    refs.big.classList.toggle('over', over);
-    refs.bar.style.width = Math.max(0, Math.min(100, 100 - rem / (cur.planned + run.extraSeconds) * 100)) + '%';
+    refs.back.disabled = i === 0;
+    refs.later.disabled = !steps.slice(i + 1).some(s => !s.over);
+    refs.step.textContent = (cur.emoji + ' ' + cur.name).trim();
+    refs.big.textContent = countdown(rem);
+    refs.big.classList.toggle('over', rem < 0);
+    refs.bar.style.width = Math.max(0, Math.min(100, 100 - rem / (cur.seconds + run.extraSeconds) * 100)) + '%';
     const eta = rules.eta({ now, remainingSeconds: rem, restSeconds: rest });
     refs.times.textContent = 'Started ' + clock(run.startedAt) + ' · ETA ' + clock(eta) + (run.leaveByAt ? ' · Leave ' + clock(run.leaveByAt) : '');
+    refs.slack.hidden = !run.leaveByAt;
     if (run.leaveByAt) {
       const sl = rules.slack({ leaveByAt: run.leaveByAt, now, remainingSeconds: rem, restSeconds: rest });
       refs.slack.textContent = sl >= 0
         ? 'You are +' + mmss(sl) + ' ahead of leave-by'
         : 'You are -' + mmss(sl) + ' behind leave-by: optional steps will drop';
       refs.slack.className = 'pl-slack ' + (sl >= 0 ? 'ahead' : 'behind');
-      refs.slack.hidden = false;
-    } else {
-      refs.slack.hidden = true;
     }
-    refs.list.replaceChildren();
-    s.kept.slice(Math.max(0, s.i - 1), s.i + 4).forEach((k, j) => {
-      const idx = Math.max(0, s.i - 1) + j;
-      const li = $el('li', idx < s.i ? 'gone' : idx === s.i ? 'now' : '');
-      li.append($el('span', null, k.emoji + ' ' + k.name + (k.optional ? ' (optional)' : '')), $el('span', 'mono', mmss(k.planned)));
-      refs.list.append(li);
-    });
-    renderChips();
+    const from = Math.max(0, i - 1);
+    refs.list.replaceChildren(...steps.slice(from, i + 4).map((s, j) => {
+      const li = $el('li', s.over ? 'gone' : from + j === i ? 'now' : '');
+      li.append($el('span', null, s.emoji + ' ' + s.name + (s.optional ? ' (optional)' : '')), $el('span', 'mono', mmss(s.seconds)));
+      return li;
+    }));
+    const house = run.house || {};
+    refs.chips.replaceChildren(...(cur.actions.length ? cur.actions.map((a, k) => {
+      const state = house[cur.id + ':' + a.phase + ':' + k] || (a.phase === 'start' && a.kind === 'timer.start' ? 'done' : '');
+      return $el('span', 'rn-chip' + (state === 'done' ? ' on' : state === 'failed' ? ' failed' : ''), (a.phase === 'start' ? '▶ ' : '■ ') + actionLabel(a));
+    }) : [$el('span', 'rn-chip', 'No house actions')]));
+    drawTold(view, now);
   }
 
-  function renderChips() {
-    const s = session;
-    if (!s || !s.run || s.i >= s.kept.length) return;
-    const cur = s.kept[s.i];
-    const key = s.i + ':' + s.fired.size;
-    if (key === s.chipKey) return;
-    s.chipKey = key;
-    s.refs.chips.replaceChildren();
-    if (!(cur.actions || []).length) {
-      s.refs.chips.append($el('span', 'rn-chip', 'No house actions'));
-      return;
+  // The timers of the run, and what the house did not do.
+  function toldBoxes() {
+    const { refs } = session, box = $el('div', 'pl-told');
+    refs.timers = $el('div');
+    refs.failed = $el('div');
+    refs.failed.setAttribute('role', 'status');
+    box.append(refs.timers, refs.failed);
+    return box;
+  }
+  function line(kind, text, more) {
+    const p = $el('div', 'pl-line ' + kind);
+    p.append($el('span', null, text), more);
+    return p;
+  }
+  function drawTold(view, now) {
+    const { timers, failed } = session.refs;
+    timers.replaceChildren(...(view.run.timers || []).map(t => {
+      const left = Math.ceil((t.endsAt - now) / 1000);
+      return line(left > 0 ? 'timer' : 'timer up', t.label, $el('span', 'mono', left > 0 ? mmss(left) : 'Time is up'));
+    }));
+    const asked = live.queue.filter(p => p.type === 'again').map(p => p.house), key = JSON.stringify([view.failed, asked]);
+    if (failed.dataset.key === key) return; // a button that is drawn again every second can't be pressed
+    failed.dataset.key = key;
+    failed.replaceChildren(...view.failed.map(f => {
+      const text = f.what + ' didn\u2019t answer.', b = btn(asked.includes(f.key) ? 'Asking…' : 'Try again', () => press('again', { house: f.key }));
+      b.disabled = asked.includes(f.key);
+      b.setAttribute('aria-label', b.textContent + ': ' + f.what);
+      return line('failed', text, b);
+    }));
+  }
+
+  function drawEnd(view) {
+    const { run } = view, ahead = !run.abandoned && view.steps.some(s => s.actions.some(a => a.kind === 'routine.start' && a.phase === 'end'));
+    const title = run.abandoned ? 'Stopped.' : ahead && !live.view.run.finishedAt ? 'Starting the next routine…' : 'Out the door.';
+    if (session.shown !== 'end') {
+      session.shown = 'end';
+      const top = $el('div', 'pl-top'), refs = session.refs;
+      refs.head = $el('h2', 'rn-title');
+      refs.text = $el('p', 'pl-status');
+      top.append(refs.head, btn('Close', session.close));
+      session.panel.replaceChildren(top, notice(), refs.text, toldBoxes());
     }
-    cur.actions.forEach((a, k) => {
-      const phone = PHONE_ONLY.has(a.kind);
-      const fired = s.fired.has(s.run.id + ':' + cur.id + ':' + a.phase + ':' + k);
-      const label = (a.phase === 'start' ? '▶ ' : '■ ') + actionLabel(a) + (phone ? ' (on the phone)' : '');
-      s.refs.chips.append($el('span', 'rn-chip' + (fired ? ' on' : ''), label));
-    });
+    const did = view.steps.filter(s => s.over === 'done').length;
+    session.refs.head.textContent = title;
+    session.refs.text.textContent = run.abandoned ? did + ' of ' + view.steps.length + ' steps done.' : 'Finished at ' + clock(run.finishedAt) + '.' + (view.ticked ? ' Habit ticked.' : '');
+    drawTold(view, Date.now());
   }
 
-  // Applies one event to the open run and returns the step_run it closed, or null.
-  function press(type, at) {
-    const s = session;
-    const res = rules.play(s.kept, s.run, type, at);
-    s.kept = res.kept;
-    s.run = res.run;
-    return res.closed;
+  async function goOn(id) {
+    const mine = live;
+    if (mine.going) return;
+    mine.going = true;
+    try {
+      const view = await api('/v1/routines/runs/' + id);
+      if (live !== mine) return;
+      follow(view);
+      draw();
+    } catch (e) { mine.going = false; } // the next look tries again
   }
 
-  async function togglePause() {
-    const s = session;
-    press(s.run.pausedAt == null ? 'pause' : 'resume', Date.now());
-    await save([runChange(s.run)]);
-    renderRun();
-  }
-
-  async function addTime() {
-    const s = session;
-    press('add', Date.now());
-    await save([runChange(s.run)]);
-    renderRun();
-  }
-
-  async function closeStep(skipped) {
-    const s = session;
-    const { cur, now } = nowCurrent();
-    const closed = press(skipped ? 'skip' : 'done', now);
-    const run = s.run;
-    const changes = [{ table: 'step_runs', id: closed.id, updatedAt: now, deviceId: DEVICE, deleted: false, data: closed }];
-    fire(cur, 'end', skipped);
-    s.i++;
-    const finished = s.i >= s.kept.length;
-    if (!finished) fire(s.kept[s.i], 'start');
-    changes.push(runChange(run));
-    if (finished && s.routine.taskId) {
-      changes.push({ table: 'completions', id: run.id + ':' + s.routine.id, updatedAt: now, deviceId: DEVICE, deleted: false,
-        data: { taskId: s.routine.taskId, at: now } });
+  // ---- the bar on the Routines page: a run that goes on while its player is closed, whichever device started it ----
+  function drawBar(view, c) {
+    const bar = document.getElementById('running');
+    if (!bar) return;
+    bar.hidden = !c;
+    if (!c) return;
+    if (!bar.firstChild) {
+      const text = $el('p', 'run-text'), name = $el('b'), step = $el('span'), time = $el('span', 'run-time');
+      text.append(name, step);
+      bar.append(text, time, btn('Stop', () => { const { name: was } = shown(); press('stop'); if (!session) window.RoutineParts.say('Stopped “' + was + '”.'); }, 'danger'), btn('Open', () => { open(); session.run = true; draw(); }, 'primary'));
+      bar.parts = { name, step, time };
     }
-    await save(changes);
-    if (finished) showDone(now);
-    else renderRun();
+    bar.parts.name.textContent = view.name;
+    bar.parts.step.textContent = c.cur.name + (view.run.pausedAt != null ? ', paused' : '');
+    bar.parts.time.textContent = countdown(c.rem);
+    bar.parts.time.classList.toggle('over', c.rem < 0);
   }
 
-  function showDone(at) {
-    const s = session;
-    clearInterval(s.timer);
-    s.timer = null;
-    s.panel.replaceChildren();
-    const top = $el('div', 'pl-top');
-    top.append($el('h2', 'rn-title', 'Out the door.'), btn('Close', () => s.close()));
-    const text = 'Finished at ' + clock(at) + '.' + (s.routine.taskId ? ' Habit ticked.' : '');
-    s.panel.append(top, $el('p', 'pl-status', text));
-  }
-
-  function resumeOrStart(entry, current) {
-    // An unfinished run of this routine, started in the last 6 hours, carries on instead of starting a second one.
-    const run = current;
-    plan(entry.routine.id, run.availableSeconds != null ? { availableSeconds: run.availableSeconds, runId: run.id } : { leaveByAt: run.leaveByAt, now: run.startedAt, runId: run.id })
-      .then(res => {
-        const kept = res.steps.filter(p => !p.dropped).map(p => {
-          const s = session.byId[p.id];
-          return playStep(s, p);
-        });
-        session.kept = rules.order(kept, run.laterIds);
-        session.run = Object.assign({}, run);
-        if (!session.kept.some(k => k.id === run.currentStepId)) session.run.currentStepId = session.kept[0].id; // its step was deleted
-        session.i = Math.max(0, session.kept.findIndex(k => k.id === run.currentStepId));
-        showRun();
-      })
-      .catch(() => showError(entry));
+  // runs are the page's rows. The newest one that goes on is followed, unless one is already.
+  let looking = false;
+  async function watch(runs) {
+    if (looking || session || live && (live.queue.length || !over(live.view))) return;
+    const now = Date.now(), run = runs.filter(r => r.finishedAt == null && !r.abandoned && r.startedAt > now - 6 * 3600e3).sort((a, b) => b.startedAt - a.startedAt)[0];
+    if (!run || live && live.view.run.id === run.id) return;
+    looking = true;
+    try {
+      const view = await api('/v1/routines/runs/' + run.id);
+      if (!session) { follow(view); draw(); }
+    } catch (e) { /* the page looks again with its next news */ } finally { looking = false; }
   }
 
   function showError(entry) {
     const panel = sheetFrame('Start ' + entry.routine.name, session.close);
-    panel.append($el('p', 'pl-status', 'The hub did not answer. Check the hub is running, then try again.'), btn('Try again', () => start(entry)));
+    panel.append($el('p', 'pl-status', 'The hub did not answer. Check the hub is running, then try again.'), btn('Try again', () => { session.close(); start(entry); }));
   }
 
   function start(given) {
     // A Workout step lasts as long as its day does today (contract/workouts rule 13).
     const entry = { ...given, steps: (given.steps || []).map(s => ({ ...s, seconds: given.lengths?.[s.id] ?? s.seconds })) };
-    open(entry);
-    const frame = sheetFrame('Start ' + entry.routine.name, session.close);
-    frame.append($el('p', 'pl-status', 'Loading…'));
+    open();
+    const mine = session;
+    sheetFrame('Start ' + entry.routine.name, mine.close).append($el('p', 'pl-status', 'Loading…'));
     api('/v1/routines/current')
-      .then(current => {
-        if (current && current.routineId === entry.routine.id) resumeOrStart(entry, current);
-        else startFlow(entry);
+      // An unfinished run of this routine, started in the last 6 hours, carries on instead of starting a second one.
+      .then(current => (current && current.routineId === entry.routine.id ? api('/v1/routines/runs/' + current.id) : null))
+      .then(view => {
+        if (session !== mine) return;
+        if (!view) return startFlow(entry);
+        if (!live || live.view.run.id !== view.run.id) follow(view);
+        session.run = true;
+        draw();
       })
-      .catch(() => showError(entry));
+      .catch(() => { if (session === mine) showError(entry); });
   }
 
-  window.RoutinePlayer = { start, rules };
+  addEventListener('beforeunload', e => { if (live && live.queue.length) e.preventDefault(); });
+  setInterval(draw, 1000);
+  setInterval(look, LOOK_MS);
+  window.RoutinePlayer = { start, rules, watch };
 })();

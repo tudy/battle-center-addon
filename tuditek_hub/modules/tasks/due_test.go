@@ -111,3 +111,18 @@ func words(t *testing.T, s *store.Store, raw []json.RawMessage, now time.Time) s
 	}
 	return strings.Join(out, ", ")
 }
+
+// Ticked at 22:00 on the 24th in Vancouver, which is the 25th at home: it counts for the 24th, so the 25th is still to do.
+func TestTodayCountsATickWhereItWasMade(t *testing.T) {
+	zone, err := time.LoadLocation("America/Toronto")
+	if err != nil {
+		t.Skip(err)
+	}
+	s := open(t)
+	raw := []json.RawMessage{json.RawMessage(`{"id":"x","title":"X","date":"2026-12-24","recurrence":"daily"}`)}
+	at := time.Date(2026, 12, 25, 1, 0, 0, 0, zone)
+	add(t, s, "completions", "c", fmt.Sprintf(`{"taskId":"x","at":%d,"local":"2026-12-24T22:00"}`, at.UnixMilli()))
+	if got := words(t, s, raw, time.Date(2026, 12, 25, 9, 0, 0, 0, zone)); got != "X  0" {
+		t.Errorf("got %q, want it due today", got)
+	}
+}

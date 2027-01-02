@@ -131,10 +131,15 @@ func TestTableWithNoCheckIsUnchanged(t *testing.T) {
 }
 
 func TestACheckNamesItsRule(t *testing.T) {
-	sync.Check("check_probe", func(data json.RawMessage) error { return errors.New("probe rule") })
+	sync.Check("lists", func(data json.RawMessage) error {
+		if strings.Contains(string(data), "probe") { // the check stays for the other tests, so it minds only this one
+			return errors.New("probe rule")
+		}
+		return nil
+	})
 	h, s := hub(t)
-	code, body := post(t, h, `{"table":"tasks","id":"a","updatedAt":1,"deviceId":"p","data":{}},{"table":"check_probe","id":"x","updatedAt":1,"deviceId":"p","data":{}}`)
-	if code != 422 || !strings.Contains(body, "check_probe x: probe rule") || count(t, s) != 0 {
+	code, body := post(t, h, `{"table":"tasks","id":"a","updatedAt":1,"deviceId":"p","data":{}},{"table":"lists","id":"x","updatedAt":1,"deviceId":"p","data":{"probe":1}}`)
+	if code != 422 || !strings.Contains(body, "lists x: probe rule") || count(t, s) != 0 {
 		t.Fatal(code, body)
 	}
 }

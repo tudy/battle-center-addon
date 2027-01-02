@@ -168,4 +168,9 @@
   document.head.append(style);
   document.head.append(Object.assign(document.createElement('script'), { src: '/search/more.js' }));
   render();
+  if (/^\/search\/(index\.html)?$/.test(location.pathname)) { // VF19: a page that is only the search; ?q= asks at once
+    input.value = new URLSearchParams(location.search).get('q') || '';
+    input.focus();
+    if (input.value) run(input.value);
+  }
 })();

@@ -2,6 +2,7 @@ package routines
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -28,6 +29,7 @@ func Cards(s *store.Store) cards.Source {
 }
 
 func cardsAt(sn snapshot, now time.Time) []cards.Card {
+	sn.runs = slices.DeleteFunc(slices.Clone(sn.runs), func(r Run) bool { return r.RoutineID == liftz })
 	out := []cards.Card{todayCard(sn, now)}
 	if c := nowCard(sn, now); c != nil {
 		out = append(out, *c)

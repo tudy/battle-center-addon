@@ -113,8 +113,9 @@ func live[T any](s *store.Store, tbl string, v sync.Viewer, touch func(store.Cha
 			continue
 		}
 		var t T
-		if err := json.Unmarshal(c.Data, &t); err != nil {
-			return nil, fmt.Errorf("%s %s: %w", tbl, c.ID, err)
+		if json.Unmarshal(c.Data, &t) != nil {
+			store.Skip(c) // one bad row never takes the rest down
+			continue
 		}
 		out = append(out, t)
 	}

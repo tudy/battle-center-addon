@@ -58,7 +58,13 @@ func Today(s *store.Store, raw []json.RawMessage, now time.Time, skip map[string
 	today := dayOf(now)
 	ticked := map[string][]time.Time{}
 	if err := each(s, completionsTable, func(c completion) {
-		ticked[c.TaskID] = append(ticked[c.TaskID], dayOf(time.UnixMilli(c.At)))
+		at := time.UnixMilli(c.At)
+		if len(c.Local) >= 13 { // ticked on a trip: it counts for the day it was there; the hour is enough
+			if l, err := time.ParseInLocation("2006-01-02T15", c.Local[:13], now.Location()); err == nil {
+				at = l
+			}
+		}
+		ticked[c.TaskID] = append(ticked[c.TaskID], dayOf(at))
 	}); err != nil {
 		return nil, err
 	}

@@ -22,6 +22,7 @@ type fakeHA struct {
 	statesN  int
 	token    string
 	badToken bool
+	areas    string // what /template answers
 }
 
 func (f *fakeHA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -41,6 +42,8 @@ func (f *fakeHA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			{"entity_id":"lock.door","attributes":{"friendly_name":"Front door"}},
 			{"entity_id":"light.bare","attributes":{}}
 		]`))
+	case "/template":
+		w.Write([]byte(f.areas))
 	default:
 		w.Write([]byte(`[]`))
 	}
@@ -116,6 +119,18 @@ func TestEntitiesKeepsAllowedDomainsAndCaches(t *testing.T) {
 	now = now.Add(61 * time.Second)
 	if _, err := c.Entities(); err != nil || f.statesN != 2 {
 		t.Fatalf("read after 60 s should refetch; /states hit %d times", f.statesN)
+	}
+}
+
+// Audit routinez-019: the picker groups by room, and a Home Assistant that gives no rooms still gives its devices.
+func TestEntitiesHaveTheirRoom(t *testing.T) {
+	for areas, want := range map[string]string{`[["Kitchen",["light.kitchen","sensor.x"]],["Hall",[]]]`: "Kitchen", `no template here`: "", `{"a":1}`: "", `[[1,2],["Kitchen",["light.kitchen"]]]`: "Kitchen"} {
+		f, c, _, _ := setup(t)
+		f.areas = areas
+		got, err := c.Entities()
+		if err != nil || len(got) != 2 || got[0].Area != want || got[1].Area != "" {
+			t.Errorf("areas %s: %+v %v, want %q for the first", areas, got, err, want)
+		}
 	}
 }
 

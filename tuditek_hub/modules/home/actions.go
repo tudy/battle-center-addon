@@ -26,7 +26,7 @@ func Register(reg *actions.Registry, ha Caller) {
 		b, _ := json.Marshal(data)
 		return ha.CallService(domain, service, ids, b)
 	}
-	reg.Register("home.oscillate", "hub", true, func(raw json.RawMessage) error {
+	reg.RegisterHouse("home.oscillate", func(raw json.RawMessage) error {
 		var a struct {
 			On *bool `json:"on"`
 		}
@@ -35,7 +35,7 @@ func Register(reg *actions.Registry, ha Caller) {
 		}
 		return call("fan", "oscillate", []string{dyFan}, map[string]any{"oscillating": *a.On})
 	})
-	reg.Register("home.vacuum.fanSpeed", "hub", true, func(raw json.RawMessage) error {
+	reg.RegisterHouse("home.vacuum.fanSpeed", func(raw json.RawMessage) error {
 		var a struct {
 			EntityID string `json:"entityId"`
 			Speed    string `json:"speed"`
@@ -45,7 +45,7 @@ func Register(reg *actions.Registry, ha Caller) {
 		}
 		return call("vacuum", "set_fan_speed", []string{a.EntityID}, map[string]any{"fan_speed": a.Speed})
 	})
-	reg.Register("home.tv.source", "hub", true, func(raw json.RawMessage) error {
+	reg.RegisterHouse("home.tv.source", func(raw json.RawMessage) error {
 		var a struct {
 			Source string `json:"source"`
 		}

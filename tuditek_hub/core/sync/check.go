@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,11 +25,20 @@ type badRequest struct{ error }
 
 func (b badRequest) Unwrap() error { return b.error }
 
+// refused marks what a check said about a batch.
+type refused struct{ error }
+
+func (r refused) Unwrap() error { return r.error }
+
+// statusOf is the answer to a batch that settle turned down.
 func statusOf(err error) int {
-	if errors.As(err, new(badRequest)) {
+	switch {
+	case errors.As(err, new(badRequest)):
 		return 400
+	case errors.Is(err, errNotYours), errors.As(err, new(refused)):
+		return 422 // not 403: see mayWrite
 	}
-	return 422
+	return 500
 }
 
 // Check registers fn as the field rules of table: it sees the data of every change (deletes excepted) of that table.
@@ -36,6 +46,18 @@ func Check(table string, fn func(data json.RawMessage) error) {
 	checkMu.Lock()
 	defer checkMu.Unlock()
 	checks[table] = fn
+}
+
+// Shape makes the rule of table that a row is a JSON object T can read, so what the hub later reads is readable.
+// A field T has no name for, a missing one and a null all pass (contract/tasks rule 2).
+func Shape[T any](table string) {
+	Check(table, func(data json.RawMessage) error {
+		var v T
+		if !bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) || json.Unmarshal(data, &v) != nil {
+			return errors.New("not a row of this table") // the JSON error may hold a value
+		}
+		return nil
+	})
 }
 
 // Before registers a batch rule: it may refuse the batch or rewrite it (add or change changes) before the checks run.

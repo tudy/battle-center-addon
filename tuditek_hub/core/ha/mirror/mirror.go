@@ -58,6 +58,7 @@ type Mirror struct {
 	stale    bool // true until the first snapshot, and while disconnected
 	at       int64
 	tz       *time.Location
+	zoned    bool // tz is the home's: Home Assistant said so, now or before a restart
 	subs     []func(Line)
 }
 
@@ -101,7 +102,26 @@ func (m *Mirror) Entities() ([]Entity, bool, int64) {
 	return out, m.stale, m.at
 }
 
-// TimeZone is Home Assistant's time zone (get_config). It is UTC until the first connection.
+// SetTimeZone gives the zone Home Assistant named before a restart, so the hub need not wait for it to answer again.
+func (m *Mirror) SetTimeZone(name string) error {
+	tz, err := time.LoadLocation(name)
+	if err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.tz, m.zoned = tz, true
+	return nil
+}
+
+// Zoned says whether TimeZone is the home's. Until then nothing that runs at a time of day may start (VF19).
+func (m *Mirror) Zoned() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.zoned
+}
+
+// TimeZone is Home Assistant's time zone (get_config). It is UTC until Zoned.
 func (m *Mirror) TimeZone() *time.Location {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -212,7 +232,7 @@ func (m *Mirror) handshake(ctx context.Context, conn *websocket.Conn) error {
 	}
 	tz, err := time.LoadLocation(cfg.TimeZone)
 	if err != nil {
-		tz = time.UTC // shortcut: an unknown time zone falls back to UTC, upgrade when the hub shows a wrong house time
+		tz = m.TimeZone() // shortcut: an unknown time zone keeps the last one or UTC, upgrade when the hub shows a wrong house time
 	}
 	if _, err := request(ctx, conn, 2, map[string]any{"type": "subscribe_events", "event_type": "state_changed"}); err != nil {
 		return err
@@ -227,7 +247,7 @@ func (m *Mirror) handshake(ctx context.Context, conn *websocket.Conn) error {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.tz = tz
+	m.tz, m.zoned = tz, true
 	m.entities = make(map[string]Entity, len(states))
 	for _, e := range states {
 		m.entities[e.EntityID] = e
@@ -253,7 +273,8 @@ func (m *Mirror) apply(id string, e *Entity) {
 	m.emit(m.stamp(Line{Type: "state", EntityID: id, State: state, Attributes: attrs}))
 }
 
-// ticks writes a tick line every minute, connected or not, so the recording has a line for every minute.
+// ticks writes a tick line every minute, connected or not, so the recording has a line for every minute. It waits for the
+// time zone: a tick starts what is due, and Local would be wrong.
 func (m *Mirror) ticks(ctx context.Context) {
 	t := time.NewTicker(m.every)
 	defer t.Stop()
@@ -262,7 +283,9 @@ func (m *Mirror) ticks(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			m.emit(m.stamp(Line{Type: "tick"}))
+			if m.Zoned() {
+				m.emit(m.stamp(Line{Type: "tick"}))
+			}
 		}
 	}
 }

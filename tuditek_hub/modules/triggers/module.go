@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/tudy/tuditek-hub/core/store"
+	"github.com/tudy/tuditek-hub/core/sync"
 )
 
 const (
@@ -26,6 +27,8 @@ var (
 	idRE        = regexp.MustCompile(`^[a-z2-7]{8}$`)
 	tagRE       = regexp.MustCompile(`^tuditek://tag/([a-z2-7]{8})$`)
 )
+
+func init() { sync.Shape[data](table) } // what a sticker does must be readable (VF14)
 
 // Action is one step of a sticker, run in order.
 type Action struct {

@@ -95,11 +95,12 @@ type Snapshot struct {
 	Log   []cards.Card `json:"log"`
 }
 
-func (f *Feed) Snapshot() (Snapshot, error) {
+// Live returns the cards that stand, newest first, each in the lane it was posted in (LaneOf says where it shows).
+func (f *Feed) Live() ([]cards.Card, error) {
 	dones := map[string]int64{} // item id -> the newest version dealt with
 	drows, err := f.s.Latest(doneTable)
 	if err != nil {
-		return Snapshot{}, err
+		return nil, err
 	}
 	for _, d := range drows {
 		var v struct {
@@ -111,7 +112,7 @@ func (f *Feed) Snapshot() (Snapshot, error) {
 	}
 	rows, err := f.s.Latest(itemTable)
 	if err != nil {
-		return Snapshot{}, err
+		return nil, err
 	}
 	var live []cards.Card
 	for _, r := range rows {
@@ -125,7 +126,7 @@ func (f *Feed) Snapshot() (Snapshot, error) {
 		if err := json.Unmarshal(r.Data, &c); err != nil {
 			continue // a bad row is skipped, not allowed to blank the feed
 		}
-		c.ID, c.UpdatedAt = r.ID, r.UpdatedAt // the row decides identity and time, as Done does
+		c.ID, c.UpdatedAt = r.ID, r.UpdatedAt                // the row decides identity and time, as Done does
 		c.Untrusted = c.Untrusted || r.DeviceID != hubDevice // a device's text, or a hub card that says so, is outside text
 		if c.Check() != nil {
 			continue
@@ -133,9 +134,17 @@ func (f *Feed) Snapshot() (Snapshot, error) {
 		live = append(live, c)
 	}
 	sort.SliceStable(live, func(i, j int) bool { return live[i].UpdatedAt > live[j].UpdatedAt })
+	return live, nil
+}
+
+func (f *Feed) Snapshot() (Snapshot, error) {
+	live, err := f.Live()
+	if err != nil {
+		return Snapshot{}, err
+	}
 	snap := Snapshot{Now: []cards.Card{}, Today: []cards.Card{}, Log: []cards.Card{}}
 	for _, c := range live {
-		c.Lane = f.laneOf(c)
+		c.Lane = f.LaneOf(c)
 		switch c.Lane {
 		case cards.LaneNow:
 			snap.Now = append(snap.Now, c)

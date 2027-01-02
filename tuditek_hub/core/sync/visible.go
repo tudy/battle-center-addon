@@ -2,6 +2,7 @@ package sync
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 
 	"github.com/tudy/tuditek-hub/core/auth"
@@ -80,12 +81,43 @@ func VisibleTasks(v Viewer, ts []json.RawMessage) []json.RawMessage {
 	return out
 }
 
+var errNotYours = errors.New("the row belongs to somebody else")
+
+// stamp is stampOwner, and keeps a stored row with the person it belongs to (VF14): another person's device may change it only
+// when it is shared, and never takes it over. A row that names nobody is anybody's, as before, and a home with one person has nobody else.
+func (v Viewer) stamp(s *store.Store, c store.Change) (store.Change, error) {
+	if v.Sole {
+		return stampOwner(c, v.owner())
+	}
+	held, ok, err := s.Current(c.Table, c.ID)
+	if err != nil {
+		return c, err
+	}
+	owner := v.owner()
+	if it := itemOf(held.Data); ok && !people.Unowned(it.Owner) {
+		if owner = it.Owner; !v.Household && it.Owner != v.Person {
+			if !it.Shared {
+				return c, errNotYours
+			}
+			if sent := itemOf(c.Data).Owner; sent != it.Owner {
+				c, err = setOwner(c, it.Owner)
+				return c, err
+			}
+		}
+	}
+	return stampOwner(c, owner)
+}
+
 // stampOwner gives a row that has no owner the given owner, so every stored row can be shown to someone.
 // The hub's own meta rows are left alone.
 func stampOwner(c store.Change, owner string) (store.Change, error) {
 	if c.Table == "meta" || strings.TrimSpace(itemOf(c.Data).Owner) != "" {
 		return c, nil
 	}
+	return setOwner(c, owner)
+}
+
+func setOwner(c store.Change, owner string) (store.Change, error) {
 	var m map[string]any
 	if len(c.Data) > 0 && string(c.Data) != "null" {
 		if err := json.Unmarshal(c.Data, &m); err != nil {
