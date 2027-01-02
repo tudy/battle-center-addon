@@ -17,5 +17,6 @@ func nowCard(app, conversationID string) cards.Card {
 		ID: "inbox:" + app + ":" + conversationID, Kind: cards.KindMessage, Lane: cards.LaneNow,
 		Title:   "New " + appLabels[app] + " message from someone important",
 		Actions: []cards.Action{{Label: "Open", Kind: "inbox.open", Args: args}},
+		Alert:   []string{}, // the phone the message came from rang already
 	}
 }

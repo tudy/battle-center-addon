@@ -10,10 +10,13 @@ import (
 
 // Rules of contract/share/README.md, "Rules". Pure: no store, no clock. "" stands for null.
 
-// Target is where a share goes: a task, a note or a board ("wishlist" or "packages").
+// Target is where a share goes: a task, a note, a board ("wishlist" or "packages"), a device, a thing, the PC's Torrentz
+// ("torrent"), or nowhere yet ("hub").
 type Target struct {
-	Type  string `json:"type"`
-	Board string `json:"board,omitempty"`
+	Type   string `json:"type"`
+	Board  string `json:"board,omitempty"`
+	Device string `json:"device,omitempty"`
+	Thing  string `json:"thing,omitempty"`
 }
 
 // Suggestion is the reason and the fields for filing a share (contract: shares.suggestion).
@@ -189,6 +192,17 @@ func firstRunes(s string, n int) string {
 
 // Route is the suggestion for a share. boards lists the boards the owner has, by lower-cased name.
 func Route(s Input, boards []string) Suggestion {
+	file := s.Kind == "image" || s.Kind == "file"
+	if m := FindMagnet(s.Text + " " + s.URL); m != nil && !file {
+		var size any
+		if m.Size > 0 {
+			size = m.Size
+		}
+		return Suggestion{Target{Type: "torrent"}, map[string]any{"name": nilIf(m.Name), "size": size}, "a torrent"}
+	}
+	if s.Kind == "file" && strings.HasSuffix(strings.ToLower(s.FileName), ".torrent") {
+		return Suggestion{Target{Type: "torrent"}, map[string]any{"name": s.FileName, "size": nil}, "a torrent"}
+	}
 	raw := s.URL
 	if raw == "" {
 		raw = ExtractURL(s.Text)
@@ -215,7 +229,7 @@ func Route(s Input, boards []string) Suggestion {
 	if sh := Shop(cleaned); sh != "" {
 		return board("wishlist", map[string]any{"name": nilIf(rest), "link": nilIf(cleaned), "shop": sh}, "shop link ("+sh+")")
 	}
-	if s.Kind == "image" || s.Kind == "file" {
+	if file {
 		title := strings.TrimSpace(s.Subject)
 		if title == "" {
 			title = s.FileName

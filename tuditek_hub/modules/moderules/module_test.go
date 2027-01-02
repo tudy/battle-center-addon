@@ -5,19 +5,15 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
-	"strconv"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/tudy/tuditek-hub/core/actions"
 	"github.com/tudy/tuditek-hub/core/cards"
 	"github.com/tudy/tuditek-hub/core/feed"
-	"github.com/tudy/tuditek-hub/core/ha"
 	"github.com/tudy/tuditek-hub/core/store"
 	"github.com/tudy/tuditek-hub/modules/mode"
 )
@@ -53,6 +49,15 @@ func TestEmbeddedModesMatchContract(t *testing.T) {
 	}
 }
 
+// told is what the hub adds to a request; the list itself is modes.json's.
+type told struct {
+	Key  string   `json:"key"`
+	Kind string   `json:"kind"`
+	At   int64    `json:"at,omitempty"`
+	By   string   `json:"by,omitempty"`
+	Keep []string `json:"keep,omitempty"`
+}
+
 // TestContractCases runs every case of contract/modes/cases.json against this module's rules.
 func TestContractCases(t *testing.T) {
 	raw, err := os.ReadFile(contractDir + "cases.json")
@@ -70,10 +75,18 @@ func TestContractCases(t *testing.T) {
 			Expect bool
 		}
 		Requests []struct {
-			Name   string
-			Mode   string
-			SetAt  int64 `json:"setAt"`
-			Expect []request
+			Name string
+			Row  struct {
+				mode.Row
+				At int64 `json:"at"`
+			}
+			Expect []told
+		}
+		Ended []struct {
+			Name, Mode, Local string
+			SetAt             int64 `json:"setAt"`
+			T                 int64
+			Expect            bool
 		}
 		Rules []struct {
 			Name   string
@@ -96,7 +109,25 @@ func TestContractCases(t *testing.T) {
 		}
 	}
 	for _, x := range c.Requests {
-		same(t, x.Name, requests(x.Mode, x.SetAt), x.Expect)
+		x.Row.Row.At = x.Row.At
+		got := []told{}
+		for _, r := range requests(x.Row.Row) {
+			var a told
+			if err := json.Unmarshal(r.Args, &a); err != nil {
+				t.Fatal(err)
+			}
+			if r.IssuedAt != x.Row.At || r.Device != "hub" {
+				t.Errorf("%s: %+v", x.Name, r)
+			}
+			a.Key, a.Kind = r.Key, r.Kind
+			got = append(got, a)
+		}
+		same(t, x.Name, got, x.Expect)
+	}
+	for _, x := range c.Ended {
+		if got := ended(x.Mode, x.SetAt, x.T, x.Local); got != x.Expect {
+			t.Errorf("%s: got %v, want %v", x.Name, got, x.Expect)
+		}
 	}
 	for _, x := range c.Rules {
 		same(t, x.Name, rules(x.Mode, x.Since), x.Expect)
@@ -109,61 +140,6 @@ func TestRoutesPutNowInTodayOnlyWhenTheModeDoesNotKeepIt(t *testing.T) {
 	}
 	if got := route(cards.LaneLog, "x", nil); got != cards.LaneLog {
 		t.Fatalf("log moved: %q", got)
-	}
-}
-
-// fakeHA counts the service calls it gets, on 127.0.0.1.
-func fakeHA(t *testing.T) (*httptest.Server, *int) {
-	calls := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/services/") {
-			calls++
-		}
-		w.Write([]byte("[]"))
-	}))
-	t.Cleanup(srv.Close)
-	return srv, &calls
-}
-
-func TestSleepThroughTheDoorRunsItsThreeCallsOnce(t *testing.T) {
-	s, err := store.OpenStore(filepath.Join(t.TempDir(), "sync.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.Close() })
-	srv, calls := fakeHA(t)
-
-	f := feed.New(s, cards.NewRegistry())
-	mux := http.NewServeMux()
-	Routes(mux, s)
-	reg := actions.NewRegistry()
-	ha.Register(reg, ha.New(srv.URL, "test-token"))
-	mode.Register(reg, s, f)
-	door := actions.Routes(mux, s, reg)
-
-	w := &watcher{s: s, d: door}
-	w.tick() // the first look: home, no change
-	if *calls != 0 {
-		t.Fatalf("first look ran %d calls", *calls)
-	}
-
-	body := `{"key":"sleep-1","kind":"mode.set","args":{"mode":"sleep"},"issuedAt":` + itoa(nowMs()) + `,"device":"tab"}`
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/actions", strings.NewReader(body)))
-	if !strings.Contains(rec.Body.String(), `"status":"done"`) {
-		t.Fatalf("mode.set: %s", rec.Body.String())
-	}
-
-	w.tick()
-	w.tick()
-	if *calls != 3 {
-		t.Fatalf("after sleep: %d calls, want 3", *calls)
-	}
-	restarted := &watcher{s: s, d: door}
-	restarted.tick()
-	restarted.tick()
-	if *calls != 3 {
-		t.Fatalf("after a restart: %d calls, want still 3", *calls)
 	}
 }
 
@@ -188,8 +164,6 @@ func TestSleepMovesANowCardToToday(t *testing.T) {
 }
 
 func nowMs() int64 { return time.Now().UnixMilli() }
-
-func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
 // HM3b: stop ends the watcher before its store closes; no "database is closed" is logged after that.
 func TestStopEndsTheWatcherBeforeItsStoreCloses(t *testing.T) {

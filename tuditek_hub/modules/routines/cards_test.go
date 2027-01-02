@@ -92,3 +92,23 @@ func TestLogShowsPlannedAndActualForFinishedRuns(t *testing.T) {
 		t.Fatalf("log items: want planned 7:00 and actual 7:05, got %+v", c.Items)
 	}
 }
+
+// A workout started in Liftz runs as the phone's own routine "liftz": its run is a run, but no card names it.
+func TestNoCardNamesTheRoutineOfLiftz(t *testing.T) {
+	ms := monday.UnixMilli()
+	first := "w"
+	sn := snapshot{
+		routines: []Routine{{ID: "liftz", Name: "Liftz"}},
+		steps:    []Step{{ID: "w", RoutineID: "liftz", Seconds: 2700}},
+		runs: []Run{
+			{ID: "now", RoutineID: "liftz", StartedAt: ms - 48000, StepStartedAt: ms - 48000, CurrentStepID: &first},
+			{ID: "done", RoutineID: "liftz", StartedAt: ms - 9e6, FinishedAt: p64(ms - 6e6), Date: "2026-12-14"},
+		},
+	}
+	if cs := cardsAt(sn, monday); len(cs) != 1 || cs[0].ID != "routines-today" {
+		t.Fatalf("want only Today, got %+v", cs)
+	}
+	if cur := currentAt(sn, ms); cur == nil || cur.RoutineID != "liftz" || len(sn.runs) != 2 {
+		t.Fatalf("the run itself goes on: %+v, %d runs", cur, len(sn.runs))
+	}
+}

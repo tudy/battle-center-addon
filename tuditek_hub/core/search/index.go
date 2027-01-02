@@ -53,16 +53,12 @@ func (ix *Index) Query(q string, v Viewer) ([]Group, error) {
 func (ix *Index) refresh() error {
 	touched, seqs := map[*store.Store]map[string]bool{}, map[*store.Store]int64{}
 	for s, seq := range ix.seqs {
-		cs, max, err := s.Since(seq)
+		tables, max, err := s.Changed(seq)
 		if err != nil {
 			return err
 		}
-		if len(cs) == 0 {
-			continue
-		}
-		touched[s], seqs[s] = map[string]bool{}, max
-		for _, c := range cs {
-			touched[s][c.Table] = true
+		if len(tables) > 0 {
+			touched[s], seqs[s] = tables, max
 		}
 	}
 	if len(touched) == 0 {

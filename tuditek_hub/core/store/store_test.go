@@ -2,9 +2,11 @@ package store
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -127,5 +129,38 @@ func TestIDKeptOnDiskNewInMemory(t *testing.T) {
 	defer m2.Close()
 	if id == "" || b.ID() != id || m1.ID() == m2.ID() || m1.ID() == "" {
 		t.Fatal(id, b.ID(), m1.ID(), m2.ID())
+	}
+}
+
+// VF14: the Preview copy is on disk while the hub runs, and nobody finds it there, then or later.
+func TestANamelessStoreLeavesNoFile(t *testing.T) {
+	here, tmp := t.TempDir(), t.TempDir()
+	t.Chdir(here)
+	t.Setenv("TMPDIR", tmp)
+	t.Setenv("SQLITE_TMPDIR", tmp)
+	a, err := OpenStore(Nameless)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	b, err := OpenStore(Nameless)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	big := json.RawMessage(`"` + strings.Repeat("x", 8<<20) + `"`) // more than SQLite keeps in memory
+	if _, err := a.Add([]Change{{Table: "tasks", ID: "a", UpdatedAt: 1, DeviceID: "d", Data: big}}); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := a.Latest("tasks"); err != nil || len(rows) != 1 || len(rows[0].Data) != len(big) {
+		t.Errorf("%d rows, %v", len(rows), err)
+	}
+	if rows, err := b.Latest("tasks"); err != nil || len(rows) != 0 {
+		t.Errorf("another nameless store sees %d rows, %v", len(rows), err)
+	}
+	for _, dir := range []string{here, tmp} {
+		if left, _ := os.ReadDir(dir); len(left) != 0 && runtime.GOOS != "windows" { // Windows shows it until it is closed
+			t.Errorf("a file can be found: %v", left)
+		}
 	}
 }

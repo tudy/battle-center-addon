@@ -63,18 +63,32 @@ func (w *Watcher) line(ents []mirror.Entity, l mirror.Line) {
 	}
 }
 
+// said is the body of GET /v1/home.
+type said struct {
+	At    int64 `json:"at"`
+	Stale bool  `json:"stale"`
+	Snapshot
+	Alerts []Item `json:"alerts"`
+}
+
+func say(src Source) said {
+	ents, stale, at := src.Entities()
+	snap := TakeSnapshot(ents)
+	return said{at, stale, snap, HouseRules(snap, time.Now().In(src.TimeZone()).Format("15:04"))}
+}
+
+// Said is what GET /v1/home answers but for its time, so the live line can tell whether a page would look different.
+func Said(src Source) []byte {
+	s := say(src)
+	s.At = 0
+	b, _ := json.Marshal(s)
+	return b
+}
+
 // Routes serves GET /v1/home: {at, stale, ...snapshot, alerts}. Register it on the mux that sync.Routes guards.
 func Routes(mux *http.ServeMux, src Source) {
 	mux.HandleFunc("GET /v1/home", func(w http.ResponseWriter, r *http.Request) {
-		ents, stale, at := src.Entities()
-		local := time.Now().In(src.TimeZone()).Format("15:04")
-		alerts := HouseRules(TakeSnapshot(ents), local)
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(struct {
-			At    int64 `json:"at"`
-			Stale bool  `json:"stale"`
-			Snapshot
-			Alerts []Item `json:"alerts"`
-		}{at, stale, TakeSnapshot(ents), alerts})
+		json.NewEncoder(w).Encode(say(src))
 	})
 }

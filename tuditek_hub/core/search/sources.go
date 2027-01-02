@@ -118,6 +118,9 @@ func routines() Source {
 		}
 		out := make([]Doc, 0, len(rs))
 		for _, r := range rs {
+			if r.id == "liftz" {
+				continue // what Liftz runs by itself
+			}
 			out = append(out, Doc{ID: r.id, Group: "routines", Table: "routines", Title: str(r.m, "name"),
 				Fields:   map[string]string{"steps": strings.Join(names[r.id], " ")},
 				Subtitle: fmt.Sprintf("%d steps · %d min", len(names[r.id]), int(secs[r.id])/60),
@@ -165,8 +168,9 @@ func rowsOf(s *store.Store, tbl string) ([]row, error) {
 			continue
 		}
 		var m map[string]any
-		if err := json.Unmarshal(c.Data, &m); err != nil {
-			return nil, fmt.Errorf("%s %s: %w", tbl, c.ID, err)
+		if json.Unmarshal(c.Data, &m) != nil {
+			store.Skip(c) // one bad row never takes the rest down
+			continue
 		}
 		out = append(out, row{id: c.ID, at: c.UpdatedAt, m: m})
 	}

@@ -10,10 +10,12 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/tudy/tuditek-hub/core/actions"
 	"github.com/tudy/tuditek-hub/core/store"
+	"github.com/tudy/tuditek-hub/core/sync"
 )
 
 const (
@@ -24,6 +26,19 @@ const (
 type completion struct {
 	TaskID string `json:"taskId"`
 	At     int64  `json:"at"`
+	Local  string `json:"local,omitempty"` // the clock where it was ticked (contract/tasks rule 9)
+}
+
+// What a device sends must be readable by the code here (VF14). The fields are contract/tasks' own; the rest of a row is not looked at.
+func init() {
+	sync.Shape[task]("tasks")
+	sync.Shape[completion](completionsTable)
+	type names struct {
+		ID, Name, TaskID, Day, From, To, Color string
+	}
+	for _, table := range []string{"excuses", "pauses", "lists", "prefs"} {
+		sync.Shape[names](table)
+	}
 }
 
 type action struct {
@@ -72,6 +87,16 @@ func RunEnd(s *store.Store, d *actions.Door, id string, c completion) error {
 		return nil
 	}
 	return nil
+}
+
+// Tick ticks a task under id for another module; it reports whether the tick is new. Ticked then does what the task does when done.
+func Tick(s *store.Store, id, taskID string, at int64, device string) (bool, error) {
+	return Complete(s, id, completion{TaskID: taskID, At: at}, device)
+}
+
+// Ticked runs the end actions of the task that a tick made on the hub itself ticks. Watch does it for the ticks of devices.
+func Ticked(s *store.Store, d *actions.Door, id, taskID string, at int64) error {
+	return RunEnd(s, d, id, completion{TaskID: taskID, At: at})
 }
 
 // Register adds task.complete to the door. It is safe (not desk-only): a phone or the web view may tick a task.
@@ -137,9 +162,12 @@ func watchTick(next http.Handler, s *store.Store, d *actions.Door, w http.Respon
 	if json.Unmarshal(req.Args, &a) != nil || a.ID == "" || a.TaskID == "" {
 		return
 	}
-	if err := RunEnd(s, d, a.ID, completion{TaskID: a.TaskID, At: time.Now().UnixMilli()}); err != nil {
-		log.Printf("tasks: end actions for %s: %v", a.ID, err)
-	}
+	now := time.Now().UnixMilli()
+	d.Soon(func() { // a slow lamp never holds up the tick (VF19)
+		if err := RunEnd(s, d, a.ID, completion{TaskID: a.TaskID, At: now}); err != nil {
+			log.Printf("tasks: end actions for %s: %v", a.ID, err)
+		}
+	})
 }
 
 // Watch wraps the guarded sync handler. After a POST /v1/changes is accepted (status 200), each completion in it
@@ -172,14 +200,19 @@ func Watch(next http.Handler, s *store.Store, d *actions.Door) http.Handler {
 		if json.Unmarshal(b, &body) != nil {
 			return
 		}
-		for _, ch := range body.Changes {
-			var c completion
-			if ch.Table != completionsTable || ch.Deleted || json.Unmarshal(ch.Data, &c) != nil || c.TaskID == "" {
-				continue
-			}
-			if err := RunEnd(s, d, ch.ID, c); err != nil {
-				log.Printf("tasks: end actions for %s: %v", ch.ID, err)
-			}
+		if !slices.ContainsFunc(body.Changes, func(ch store.Change) bool { return ch.Table == completionsTable }) {
+			return
 		}
+		d.Soon(func() {
+			for _, ch := range body.Changes {
+				var c completion
+				if ch.Table != completionsTable || ch.Deleted || json.Unmarshal(ch.Data, &c) != nil || c.TaskID == "" {
+					continue
+				}
+				if err := RunEnd(s, d, ch.ID, c); err != nil {
+					log.Printf("tasks: end actions for %s: %v", ch.ID, err)
+				}
+			}
+		})
 	})
 }

@@ -53,3 +53,22 @@ func TestSearchEndToEnd(t *testing.T) {
 		t.Fatalf("want t1 opening /tasks/t1, got %+v", it)
 	}
 }
+
+// The routine that Liftz runs by itself is stored, and never found.
+func TestSearchLeavesOutTheRoutineOfLiftz(t *testing.T) {
+	s, err := store.OpenStore(filepath.Join(t.TempDir(), "hub.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.Add([]store.Change{
+		{Table: "routines", ID: "liftz", UpdatedAt: 10, DeviceID: "phone", Data: json.RawMessage(`{"name":"Liftz","shared":true}`)},
+		{Table: "routines", ID: "r", UpdatedAt: 10, DeviceID: "phone", Data: json.RawMessage(`{"name":"Morning","shared":true}`)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ds, err := routines().Load(s, nil)
+	if err != nil || len(ds) != 1 || ds[0].ID != "r" {
+		t.Fatalf("%+v %v", ds, err)
+	}
+}

@@ -14,9 +14,9 @@
   const SECTION = { dyson: 'climate', tv: 'devices', plan: 'rooms' };
   // The copy the mock-up shows under each mode; the labels and actions come from the hub (contract/modes).
   const MODES = {
-    home: { label: 'Home', does: 'Nothing changes', sound: 'Everything in Now · normal sound' },
-    away: { label: 'Away', does: 'Every room off, TV off', sound: 'Everything in Now' },
-    sleep: { label: 'Sleep', does: 'Bedroom nightlight, the rest off, TV off', sound: 'Nothing buzzes until morning' },
+    home: { label: 'Home', does: 'Heat back on its schedule', sound: 'Everything in Now · normal sound' },
+    away: { label: 'Away', does: 'Lights, TV, music and Dyson off, heat on Away', sound: 'Everything in Now' },
+    sleep: { label: 'Sleep', does: 'Good night: nightlight, the rest off, heat on Sleep, unused PC asleep', sound: 'Nothing buzzes until 7:00' },
     focus: { label: 'Focus', does: 'Living room bright', sound: 'House and routines only · quiet' },
     gaming: { label: 'Gaming', does: 'Computer-night scene, PC builds paused', sound: 'Heat and air alerts only · quiet' },
   };
@@ -41,6 +41,7 @@
   let mode = { mode: 'home' };  // GET /v1/mode/rules
   let triggers = [];            // GET /v1/triggers
   let house = null;             // GET /v1/home
+  let presence = null;          // GET /v1/home/presence
   let undo = null;              // the command Undo sends, or null
   let timer = null;             // hides the undo bar after 6 s
 
@@ -73,7 +74,8 @@
 
   // The reverse of a tap, worked out before it is sent: turn on what was off, off what was on. null when unknown.
   function backFor(kind, args) {
-    if (kind === 'mode.set') return { kind, args: { mode: mode.mode } };
+    if (kind === 'mode.set') return { kind: 'mode.undo', args: {} }; // the hub puts the house back too
+    if (kind === 'home.presence') return { kind, args: { on: presence.on } };
     if (kind !== 'ha.service') return null;
     const ids = args.entityId || [];
     if (args.service === 'turn_on' || args.service === 'turn_off') {
@@ -102,15 +104,16 @@
       body: JSON.stringify({ key: 'web-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), kind, args, issuedAt: Date.now(), device: '' }), // the door fills in the key's own device
     });
     if (res.status !== 'done') throw new Error(res.status + ' ' + (res.detail || ''));
+    return res;
   }
 
   // One tap: send it, reload what it changed, then say so with a 6 s Undo when the reverse is known.
   async function command(done, kind, args) {
     const back = backFor(kind, args);
     try {
-      await send(kind, args);
+      if ((await send(kind, args)).detail) done = "Sent. The house hasn't answered yet."; // a slow one goes on without us (core/actions)
     } catch (e) {
-      toast("Couldn't do that. Try again.", true, null);
+      toast(/^unknown/.test(e.message) ? "The house didn't answer. Look before you try again." : "Couldn't do that. Try again.", true, null);
       return;
     }
     await load(true);
@@ -312,6 +315,17 @@
       b.addEventListener('click', () => { closeSheet(); if (id !== mode.mode) command(m.label + ' set', 'mode.set', { mode: id }); });
       box.append(b);
     }
+    if (presence) { // the one rule that sets a mode by itself
+      const b = el('button', 'md');
+      b.type = 'button';
+      b.setAttribute('role', 'switch');
+      b.setAttribute('aria-checked', String(presence.on));
+      b.append(el('b', null, 'Away when I leave'), el('small', null, 'After ten minutes out with nobody moving at home. Home again when I am back.'),
+        el('em', null, !presence.on ? 'Off' : presence.say ? 'Waiting' : 'On'));
+      if (presence.on && presence.say) b.insertBefore(el('small', 'why', presence.say), b.lastChild);
+      b.addEventListener('click', () => { closeSheet(); command('Away when I leave is ' + (presence.on ? 'off' : 'on'), 'home.presence', { on: !presence.on }); });
+      box.append(b);
+    }
     $('sheet').hidden = false;
     $('chip').setAttribute('aria-expanded', 'true');
     box.querySelector('[aria-checked=true]').focus();
@@ -329,7 +343,8 @@
   async function load(quiet) {
     if (!quiet) setStatus('loading');
     try {
-      const [m, t, h] = await Promise.all([api('/v1/mode/rules'), api('/v1/triggers'), api('/v1/home')]);
+      const [m, t, h, p] = await Promise.all([api('/v1/mode/rules'), api('/v1/triggers'), api('/v1/home'), api('/v1/home/presence')]);
+      presence = p;
       mode = m;
       triggers = t;
       house = Object.assign({}, h, { lights: h.lights || [], devices: h.devices || [], rooms: h.rooms || [], alerts: h.alerts || [], batteries: h.batteries || [], updates: h.updates || [] });
@@ -354,5 +369,8 @@
   });
   $('retry').addEventListener('click', () => load(false));
   load(false);
-  setInterval(() => { if (!$('view').hidden && $('sheet').hidden) load(true); }, REFRESH_MS);
+  // Only while somebody can see it, and at once when it comes into view (VF19).
+  const refresh = () => { if (document.visibilityState === 'visible' && !$('view').hidden && $('sheet').hidden) load(true); };
+  setInterval(refresh, REFRESH_MS);
+  document.addEventListener('visibilitychange', refresh);
 })();

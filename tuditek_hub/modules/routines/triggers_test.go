@@ -3,6 +3,7 @@ package routines
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"github.com/tudy/tuditek-hub/core/feed"
 	"github.com/tudy/tuditek-hub/core/ha/mirror"
 	"github.com/tudy/tuditek-hub/core/store"
+	"github.com/tudy/tuditek-hub/modules/tasks"
 )
 
 // loadTriggerCases reads the one ```json block of the contract page, the cases every copy of a rule runs.
@@ -124,6 +126,8 @@ type rig struct {
 	tr    *Triggers
 	mu    sync.Mutex
 	calls []string
+	down  bool // the house answers every call with an error
+	mute  bool // the house takes a call and never answers
 }
 
 func newRig(t *testing.T) *rig {
@@ -137,12 +141,21 @@ func newRig(t *testing.T) *rig {
 	reg := actions.NewRegistry()
 	reg.Register("ha.service", "hub", true, func(args json.RawMessage) error {
 		r.mu.Lock()
+		defer r.mu.Unlock()
+		if r.down {
+			return errors.New("no answer")
+		}
 		r.calls = append(r.calls, string(args))
-		r.mu.Unlock()
+		if r.mute {
+			return actions.ErrNoAnswer
+		}
 		return nil
 	})
+	tasks.Register(reg, s)
 	door := actions.Routes(http.NewServeMux(), s, reg)
-	r.tr = NewTriggers(s, door, r.f, func() *time.Location { return time.UTC })
+	p := NewPlayer(s, door, r.f, nil, func() *time.Location { return time.UTC })
+	p.Register(reg)
+	r.tr = NewTriggers(p)
 	return r
 }
 

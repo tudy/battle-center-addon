@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pair a device · TudiTek hub</title>
+<title>Devices · TudiTek hub</title>
 <link rel="stylesheet" href="/ronin/tokens.css">
 <link rel="stylesheet" href="/ronin/components.css">
 <link rel="stylesheet" href="/ronin/wordmark.css">
 <link rel="stylesheet" href="/shell.css">
 <script src="/ronin/embed.js"></script>
 <style>
-  main{max-width:720px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:20px}
+  main{max-width:720px;margin:0 auto;padding:24px 16px 48px;display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
   .top{display:flex;align-items:center;gap:16px}
-  .card{padding:20px;gap:14px;justify-items:start}
+  .card{padding:20px;grid-template-columns:minmax(0,1fr);gap:14px;justify-items:start}
   p{margin:0}
   .muted{color:var(--rn-text-muted)}
   .qr{justify-self:center;width:min(100%,420px);aspect-ratio:1;background:#fff;border-radius:var(--rn-radius-panel);padding:0;line-height:0}
@@ -21,10 +21,16 @@
   .done{font-size:22px;font-weight:600;color:var(--rn-accent-text)}
   ol{margin:0;padding-left:24px;display:grid;gap:6px}
   h2{font:500 24px/1.25 var(--rn-font-display);margin:0}
-  .list{list-style:none;margin:0;padding:0;display:grid;gap:12px;width:100%}
-  .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) auto;gap:12px;align-items:center}
+  .list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;width:100%}
+  .row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 0;border-top:1px solid var(--rn-line)}
+  .row:first-child{border-top:0}
   .row b{font-weight:500;overflow-wrap:anywhere}
-  @media (max-width:560px){.row{grid-template-columns:1fr auto}.row b{grid-column:1/-1}}
+  .row span{display:block;font-size:var(--fs-2);color:var(--rn-text-muted)}
+  .row div{flex:1 1 9em;min-width:0}
+  .row form{flex:1 1 100%;min-width:0;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+  .row label{flex:none;font-size:var(--fs-2);color:var(--rn-text-muted)}
+  .row select{flex:1 1 120px;width:auto;min-width:0}
+  @media (max-width:560px){.row label{flex:1 0 100%}}
 </style>
 </head>
 <body>
@@ -33,16 +39,39 @@
     <a class="rn-btn" href="/">Hub</a>
     <span class="rn-wordmark small"><b>TUDI<em>TEK</em></b><i>HUB</i></span>
   </header>
-  <h1>Pair a device</h1>
+  <h1>Devices</h1>
 
   <section id="status" class="rn-panel card" aria-live="polite">
-    <p id="status-text">Making a pairing code…</p>
+    <p id="status-text">Loading…</p>
     <form id="key-form" class="key" hidden>
       <label for="key-input">Setup token or Home Assistant sign-in</label>
       <input id="key-input" type="password" autocomplete="off">
       <button class="rn-btn primary" type="submit">Sign in</button>
     </form>
     <button id="retry" class="rn-btn" type="button" hidden>Try again</button>
+  </section>
+
+  <section id="devices" class="rn-panel card" aria-label="Devices that open the Hub" hidden>
+    <ul id="device-list" class="list"></ul>
+    <p id="devices-note" class="muted" role="status"></p>
+    <p class="muted">You can undo a removal for 10 minutes.</p>
+  </section>
+
+  <section id="pair" class="rn-panel card" hidden>
+    <h2>Pair a device</h2>
+    <p>Gives a phone, tablet, PC or TV its own key.</p>
+    <button id="pair-go" class="rn-btn primary" type="button">Pair a device</button>
+  </section>
+
+  <section id="house" class="rn-panel card" aria-labelledby="house-h" hidden>
+    <h2 id="house-h">Home Assistant</h2>
+    <p id="house-text"></p>
+    <form id="house-form" class="key">
+      <label for="house-person" hidden>Who signs in to Home Assistant with this account?</label>
+      <select id="house-person" hidden></select>
+      <button id="house-go" class="rn-btn" type="submit"></button>
+    </form>
+    <p id="house-note" class="muted" role="status"></p>
   </section>
 
   <section id="whose" class="rn-panel card" hidden>
@@ -71,11 +100,6 @@
     <button id="again" class="rn-btn primary" type="button">Pair another device</button>
   </section>
 
-  <section id="devices" class="rn-panel card" hidden>
-    <h2>Paired devices</h2>
-    <ul id="device-list" class="list"></ul>
-    <p id="devices-note" class="muted" aria-live="polite"></p>
-  </section>
 </main>
 <script type="module" src="/pair/pair.js"></script>
 </body>

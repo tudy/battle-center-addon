@@ -31,6 +31,9 @@
   .things:hover{background:linear-gradient(var(--rn-pc-hover) 0 0),var(--plate)}
   .things b{font-weight:600} .things span{color:var(--rn-text-muted)}
   .status{gap:12px;justify-items:start}
+  #notice{position:fixed;z-index:25;left:16px;right:16px;bottom:16px;width:fit-content;max-width:min(560px,calc(100vw - 32px));box-sizing:border-box;margin:0 auto}
+  @media (max-width:719px){#notice{bottom:96px}} /* above the bottom bar */
+  body:has(#notice:not([hidden])) main{padding-bottom:140px} /* the last card can be scrolled clear of it */
 </style>
 </head>
 <body>
@@ -55,6 +58,7 @@
     <section aria-labelledby="lane-log"><h2 id="lane-log" class="lane">Log</h2><div id="log" class="lanes"></div></section>
   </div>
 </main>
+<p id="notice" class="undo" role="status" hidden></p>
 <script src="/ronin/nav.js" defer></script>
 <script src="/cards.js"></script>
 <script src="/things/rules.js"></script>
@@ -69,74 +73,127 @@ const STATE_TEXT = {
 };
 
 // One state at a time: the lanes show only in 'shown'; every other state shows the status panel.
-function setStatus(kind, text) {
+function setStatus(kind) {
   const shown = kind === 'shown';
   $('lanes').hidden = !shown;
   $('status').hidden = shown;
   if (shown) return;
-  $('status-text').textContent = text || STATE_TEXT[kind];
+  if ($('status-text').textContent !== STATE_TEXT[kind]) $('status-text').textContent = STATE_TEXT[kind]; // said aloud once
   $('key-form').hidden = kind !== 'badKey';
   $('retry').hidden = kind !== 'error';
 }
 
+// What stands is left alone (VF19): only a card that changed is drawn again, so the page keeps its place and its focus.
 function drawLane(id, cards, emptyText) {
   const box = $(id);
-  box.replaceChildren();
-  if (!cards.length) { const p = document.createElement('p'); p.className = 'empty'; p.textContent = emptyText; box.append(p); return; }
-  for (const c of cards) box.append(TudiCards.draw(c, id === 'log' ? {} : { onDone: markDone }));
+  const want = cards.length ? cards : [{ id: '' }]; // '' is the line that says the lane is empty
+  const have = new Map([...box.children].map(n => [n.dataset.id || '', n]));
+  const keep = new Set(want.map(c => c.id));
+  let next = null; // the card that takes over the focus of one that went
+  for (const [key, n] of have) {
+    if (keep.has(key)) continue;
+    if (n.contains(document.activeElement)) next = n.nextElementSibling || n.previousElementSibling;
+    n.remove();
+  }
+  let at = box.firstElementChild;
+  for (const c of want) {
+    const words = JSON.stringify({ ...c, updatedAt: 0 }); // the time is not drawn
+    let n = have.get(c.id);
+    if (!n || n.words !== words) {
+      const fresh = c.id ? TudiCards.draw(c, id === 'log' ? {} : { onDone: markDone }) : Object.assign(document.createElement('p'), { className: 'empty', textContent: emptyText });
+      fresh.words = words;
+      if (n) {
+        if (n.contains(document.activeElement)) next = fresh;
+        if (at === n) at = fresh;
+        n.replaceWith(fresh);
+      }
+      n = fresh;
+    }
+    if (n === at) at = at.nextElementSibling; else box.insertBefore(n, at);
+  }
+  const done = next && next.querySelector('.done');
+  if (done) done.focus({ preventScroll: true });
 }
 
 async function markDone(id, button) {
   button.disabled = true;
   try {
-    const r = await fetch('/v1/feed/' + encodeURIComponent(id) + '/done', { method: 'POST', headers: auth(), });
+    const r = await fetch('/v1/feed/' + encodeURIComponent(id) + '/done', { method: 'POST', headers: auth(), signal: AbortSignal.timeout(WAIT) });
     if (!r.ok) throw new Error(r.status);
-    await load();
   } catch (e) {
     button.disabled = false;
-    setStatus('error');
+    say('Not marked done: the hub does not answer. Try again.');
+    return;
   }
+  await load();
 }
 
 function auth() { return { Authorization: 'Bearer ' + (localStorage.getItem(KEY) || '') }; }
 
-async function load() {
-  setStatus('loading');
+// A word about what stands, over the page and not in it, so nothing moves. Empty takes it away.
+function say(text) {
+  $('notice').textContent = text;
+  $('notice').hidden = !text;
+}
+
+const REFRESH = 15000, WAIT = 10000;
+let asked = 0, drawn = 0; // requests are numbered: an answer older than what is on the page is dropped
+let good = '';            // when the page last had the hub's answer
+
+// Loads the page. loud: a person is waiting for it, so say so. Otherwise it stays as it is until the answer is there.
+async function load(loud) {
+  const mine = ++asked;
+  if (loud) { good = ''; setStatus('loading'); }
+  const things = askThings();
+  let status = 0, snap = null;
   try {
-    const r = await fetch('/v1/feed', { cache: 'no-store', headers: auth() });
-    if (r.status === 401) { setStatus('badKey'); return; }
-    if (!r.ok) throw new Error(r.status);
-    const snap = await r.json();
-    const total = (snap.now || []).length + (snap.today || []).length + (snap.log || []).length;
-    if (total === 0) { setStatus('empty'); return; }
-    drawLane('now', snap.now || [], 'Nothing needs you now.');
-    drawLane('today', snap.today || [], 'Nothing waiting in Today.');
-    drawLane('log', snap.log || [], 'The Log is empty.');
-    setStatus('shown');
-  } catch (e) {
-    setStatus('error');
+    const r = await fetch('/v1/feed', { cache: 'no-store', headers: auth(), signal: AbortSignal.timeout(WAIT) });
+    status = r.status;
+    if (r.ok) snap = await r.json();
+  } catch (e) { /* no answer: status or snap says so */ }
+  // The first time, the Things row comes with the cards and not after them, or it would push them down.
+  if (!good) await Promise.race([things, new Promise(r => setTimeout(r, 1000))]);
+  if (mine < drawn) return;
+  drawn = mine;
+  things.then(show => show());
+  if (status === 401) { good = ''; say(''); setStatus('badKey'); return; }
+  if (!snap) {
+    if (good) say('No answer from the hub. Shown as of ' + good + '.');
+    else setStatus('error');
+    return;
   }
+  good = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  say('');
+  const now = snap.now || [], today = snap.today || [], log = snap.log || [];
+  if (now.length + today.length + log.length === 0) { setStatus('empty'); return; }
+  drawLane('now', now, 'Nothing needs you now.');
+  drawLane('today', today, 'Nothing waiting in Today.');
+  drawLane('log', log, 'The Log is empty.');
+  setStatus('shown');
 }
 
 // OW10: the way to Things, with what needs you. A device that may not open Things (given to the house) sees no row.
-async function loadThings() {
+// It gives what to do to the row; without an answer the row stays as it is.
+async function askThings() {
   try {
-    const r = await fetch('/v1/things', { headers: auth() });
-    $('things').hidden = !r.ok;
-    if (r.ok) $('things-text').textContent = ThingRules.summary((await r.json()).things, ThingRules.dayOf(new Date()));
-  } catch (e) { $('things').hidden = true; }
+    const r = await fetch('/v1/things', { headers: auth(), signal: AbortSignal.timeout(WAIT) });
+    const text = r.ok && ThingRules.summary((await r.json()).things, ThingRules.dayOf(new Date()));
+    if (!r.ok && r.status >= 500) return () => {};
+    return () => { $('things').hidden = !r.ok; if (r.ok) $('things-text').textContent = text; };
+  } catch (e) { return () => {}; }
 }
 
 $('key-form').addEventListener('submit', e => {
   e.preventDefault();
   localStorage.setItem(KEY, $('key-input').value.trim());
-  load();
-  loadThings();
+  load(true);
 });
-$('retry').addEventListener('click', load);
-load();
-loadThings();
-setInterval(() => { if ($('status').hidden) load(); }, 15000); // refresh only while the lanes show
+$('retry').addEventListener('click', () => load(true));
+load(true);
+// In every state, also an empty or a broken one, but only while somebody can see it, and at once when it comes into view.
+const refresh = () => { if (document.visibilityState === 'visible') load(); };
+setInterval(refresh, REFRESH);
+document.addEventListener('visibilitychange', refresh);
 </script>
 </body>
 </html>

@@ -8,7 +8,7 @@ import (
 	"github.com/tudy/tuditek-hub/core/store"
 )
 
-// SearchSource is the group "things" of contract/search. It reads the live store, also on the port with a copy in memory.
+// SearchSource is the group "things" of contract/search. It reads the live store, also on the port with a copy.
 // Never the price, shop or note.
 func (m *Module) SearchSource() search.Source {
 	return search.Source{Group: "things", Tables: []string{tblThings, tblPlaces}, Store: m.s,

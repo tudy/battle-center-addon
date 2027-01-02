@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -27,6 +28,7 @@ type Recorder struct {
 	mu     sync.Mutex
 	states map[string]mirror.Entity // recorded entities as last seen, to start each new file with a snapshot
 	mode   string                   // last mode written; "" until the first write
+	failed bool                     // the last write failed, and the log says so
 }
 
 // New records into dir. tz gives the hub's time zone (the file names and "local" use it); keep is contract/home rule 5.
@@ -138,14 +140,23 @@ func (r *Recorder) list() []mirror.Entity {
 }
 
 // write appends one line to the file of its local day. A file that is new starts with a snapshot of the recorded states.
-// Caller holds r.mu. A write error is dropped: the recording must never stop the hub.
+// Caller holds r.mu. A write error is logged once, until a write works again: the recording must never stop the hub.
 func (r *Recorder) write(t int64, local string, fields map[string]any) {
 	day := time.UnixMilli(t).In(r.location()).Format("2006-01-02")
 	path := filepath.Join(r.dir, day+".jsonl")
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	err := os.MkdirAll(r.dir, 0o700)
+	var f *os.File
+	if err == nil {
+		f, err = os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	}
 	if err != nil {
+		if !r.failed {
+			log.Printf("replay: the house is not being recorded: %v", err)
+		}
+		r.failed = true
 		return
 	}
+	r.failed = false
 	defer f.Close()
 	if info, _ := f.Stat(); info != nil && info.Size() == 0 && fields["type"] != "snapshot" {
 		r.writeLine(f, t, local, map[string]any{"type": "snapshot", "states": r.list()})

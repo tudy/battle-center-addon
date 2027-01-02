@@ -58,6 +58,9 @@ func Show(s *store.Store, now time.Time) (*Showing, error) {
 		at = len(kept) - 1
 	}
 	rt, _ := sn.routine(run.RoutineID)
+	if rt.ID == liftz {
+		rt.Name = kept[0].Name // "Workout"
+	}
 	out := &Showing{ID: run.ID, Name: rt.Name, Steps: []ShowStep{}, At: at, StepStartedAt: run.StepStartedAt, PausedAt: run.PausedAt,
 		PausedSeconds: run.PausedSeconds, ExtraSeconds: run.ExtraSeconds, LeaveByAt: run.LeaveByAt, FinishedAt: run.FinishedAt}
 	seconds := run.ExtraSeconds

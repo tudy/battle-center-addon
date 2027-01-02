@@ -45,7 +45,12 @@ type Card struct {
 	Actions   []Action `json:"actions"`
 	UpdatedAt int64    `json:"updatedAt"`
 	Untrusted bool     `json:"untrusted"` // text written from outside the hub; the apps show it as such
-	Alert     []string `json:"alert,omitempty"` // "phone", "tablet", "watch": only those devices sound or buzz; none listed = as before
+	// Alert names the devices that ring: "phone", "tablet", "watch". Nil: the hub picks one (contract/live part 3). Empty: none does.
+	Alert []string `json:"alert,omitzero"`
+	// Ring is what makes a standing card ring again: a new value rings, the same one never rings twice.
+	Ring string `json:"ring,omitempty"`
+	// For is the id of the one device that may ring it, "" for the rule above. The hub's own: no app sees it.
+	For string `json:"-"`
 }
 
 // Check fills empty lists with [] (apps expect arrays, not null) and refuses a card the apps cannot show.

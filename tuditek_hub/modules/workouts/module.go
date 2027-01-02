@@ -305,8 +305,9 @@ func load[T any](s *store.Store, table string, gone func(id string, v *T) bool) 
 	out := []T{}
 	for _, c := range cs {
 		var v T
-		if err := json.Unmarshal(c.Data, &v); err != nil && !c.Deleted {
-			return nil, fmt.Errorf("%s %s: %w", table, c.ID, err)
+		if json.Unmarshal(c.Data, &v) != nil && !c.Deleted {
+			store.Skip(c) // one bad row never takes the rest down
+			continue
 		}
 		if !c.Deleted || gone(c.ID, &v) {
 			out = append(out, v)
@@ -401,7 +402,6 @@ func done(sets []Set, at bool) []DoneSet {
 }
 
 // ForRun answers for a run at now: its first Workout step that is running or still to come, or nil. False: there is no such run.
-// shortcut: every set ever done is read on each call (6,000 in two years), upgrade: keep last and best per exercise.
 func ForRun(s *store.Store, runID string, now int64) (*Answer, bool, error) {
 	steps, running, run, err := routines.StepsLeft(s, runID)
 	if err != nil || run == nil {
@@ -422,7 +422,7 @@ func ForRun(s *store.Store, runID string, now int64) (*Answer, bool, error) {
 	if err != nil {
 		return nil, true, err
 	}
-	sets, err := load(s, "sets", func(string, *Set) bool { return false })
+	sets, err := logged.all(s)
 	if err != nil {
 		return nil, true, err
 	}

@@ -34,10 +34,10 @@ func TestSealedBackupHasNoPlainText(t *testing.T) {
 	if bytes.Contains(blob, []byte(marker)) || bytes.Contains(blob, []byte("SQLite format")) {
 		t.Fatal("sealed backup holds plain store text")
 	}
-	if !crypt.IsSealed(blob) {
+	if !bytes.HasPrefix(blob, []byte(fileMagic)) {
 		t.Fatal("backup is not sealed by the hub")
 	}
-	if _, err := os.Stat(filepath.Join(dir, "sync-2026-12-15.sealed.tmp")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, "sync-2026-12-15.sealed.new")); !os.IsNotExist(err) {
 		t.Fatal("a temp file was left next to the backup")
 	}
 }

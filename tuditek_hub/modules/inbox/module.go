@@ -5,7 +5,6 @@ package inbox
 
 import (
 	"encoding/json"
-	"fmt"
 	"log"
 
 	"github.com/tudy/tuditek-hub/core/store"
@@ -97,8 +96,9 @@ func live[T any](s *store.Store, tbl string) ([]rec[T], error) {
 			continue
 		}
 		var v T
-		if err := json.Unmarshal(c.Data, &v); err != nil {
-			return nil, fmt.Errorf("%s %s: %w", tbl, c.ID, err)
+		if json.Unmarshal(c.Data, &v) != nil {
+			store.Skip(c) // one bad row never takes the rest down
+			continue
 		}
 		out = append(out, rec[T]{ID: c.ID, At: c.UpdatedAt, V: v})
 	}

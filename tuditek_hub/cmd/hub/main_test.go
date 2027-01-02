@@ -192,7 +192,7 @@ func TestSearchFindsSealedMessages(t *testing.T) {
 	}
 }
 
-// With no KEY_PATH the hub still starts, and the daily sweep writes a plain backup instead of stopping.
+// With no KEY_PATH the hub still starts. It writes no backup, which would be a plain one, cleans nothing up, and a card says why (VF14).
 func TestStartsWithoutKeyPath(t *testing.T) {
 	data := t.TempDir()
 	backup := t.TempDir()
@@ -201,14 +201,29 @@ func TestStartsWithoutKeyPath(t *testing.T) {
 		Devices: filepath.Join(data, "devices.json"),
 		People:  filepath.Join(data, "people.json"),
 		Backup:  backup,
+		Token:   "setup-token",
 	})
 	if err != nil {
 		t.Fatalf("the hub must start with no KEY_PATH: %v", err)
 	}
 	t.Cleanup(func() { h.Close(); h.live.Close() })
+	old := []store.Change{{Table: "tasks", ID: "t", UpdatedAt: 1, DeviceID: "d"}, {Table: "tasks", ID: "t", UpdatedAt: 2, DeviceID: "d"}}
+	if _, err := h.live.Add(old); err != nil {
+		t.Fatal(err)
+	}
 	h.daily()
-	if _, err := os.Stat(filepath.Join(backup, "sync-"+time.Now().Format("2006-01-02")+".sealed")); err != nil {
-		t.Fatalf("no backup written with no key: %v", err)
+	if all, _ := filepath.Glob(filepath.Join(backup, "*.sealed*")); len(all) != 0 {
+		t.Fatalf("written with no key: %v", all)
+	}
+	if cs, _, err := h.live.Since(0); err != nil || len(cs) < 2 {
+		t.Errorf("history was removed on a night without a copy: %v %v", cs, err)
+	}
+	r := httptest.NewRequest("GET", "/v1/cards", nil)
+	r.Header.Set("Authorization", "Bearer setup-token")
+	rec := httptest.NewRecorder()
+	h.handler.ServeHTTP(rec, r)
+	if !strings.Contains(rec.Body.String(), "Backup stopped: key missing") {
+		t.Errorf("the apps' cards do not say so: %d %s", rec.Code, rec.Body)
 	}
 }
 

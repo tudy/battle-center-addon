@@ -27,16 +27,18 @@ type Last struct {
 	Size    int64     `json:"size,omitempty"`
 	Files   int       `json:"files"`   // photos, papers and shares the backup holds
 	Restore string    `json:"restore"` // "ok", or the error text of the failed check
+	Copy    bool      `json:"copy"`    // the rows were copied, and the copy opened and passed its test
+	Why     string    `json:"why,omitempty"`
 	Missing bool      `json:"missing"` // no sweep on record, or none in the last 26 hours
 }
 
-// record writes the result of a sweep run at now. A failed write is returned; the sweep itself still counts.
-func record(dir string, now time.Time, files int, checkErr error) error {
-	l := Last{At: now, Files: files, OK: checkErr == nil, Restore: "ok"}
+// record writes the result of a sweep. A failed write is returned; the sweep itself still counts.
+func record(dir string, l Last, checkErr error) error {
+	l.OK, l.Restore = checkErr == nil, "ok"
 	if checkErr != nil {
 		l.Restore = checkErr.Error()
 	}
-	l.File = "sync-" + now.Format("2006-01-02") + ".sealed"
+	l.File = "sync-" + l.At.Format("2006-01-02") + ".sealed"
 	if fi, err := os.Stat(filepath.Join(dir, l.File)); err == nil {
 		l.Size = fi.Size()
 	} else {
@@ -48,6 +50,9 @@ func record(dir string, now time.Time, files int, checkErr error) error {
 	}
 	return os.WriteFile(filepath.Join(dir, lastFile), b, 0o600)
 }
+
+// MadeAt reports whether this is the sweep run at now and its copy of the rows is good.
+func (l Last) MadeAt(now time.Time) bool { return l.Copy && l.At.Equal(now) }
 
 // startedFile holds the first start; a fresh install is not missing a sweep until 26 hours after it.
 const startedFile = "started"
@@ -106,13 +111,33 @@ func WatchMissing(f *feed.Feed, dir string, now time.Time) error {
 	if !ReadLast(dir, now).Missing {
 		return nil
 	}
-	return f.Post(cards.Card{
+	return f.Post(missingCard())
+}
+
+func missingCard() cards.Card {
+	return cards.Card{
 		ID:    itemID,
 		Kind:  cards.KindMessage,
 		Lane:  cards.LaneNow,
 		Title: "No backup check in a day",
 		Body:  "The hub has no backup check on record for the last 26 hours.",
-	})
+	}
+}
+
+// Cards gives the apps the same warning: they read the cards, while the hub's own page reads the feed Sweep posts to.
+func Cards(dir string) cards.Source {
+	return func(now time.Time) []cards.Card {
+		switch l := ReadLast(dir, now); {
+		case l.Missing:
+			return []cards.Card{missingCard()}
+		case l.At.IsZero() || l.OK:
+			return nil
+		default:
+			c := card(l.Why, l.Restore)
+			c.UpdatedAt = l.At.UnixMilli()
+			return []cards.Card{c}
+		}
+	}
 }
 
 // Routes mounts GET /v1/health: the last sweep as JSON. It sits behind the same key check as every /v1 route.

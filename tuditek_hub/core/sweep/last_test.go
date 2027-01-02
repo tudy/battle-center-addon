@@ -15,7 +15,7 @@ func TestSweepRecordsTimeNameAndSize(t *testing.T) {
 	now := time.Date(2026, 12, 16, 5, 0, 0, 0, time.UTC)
 	name := "sync-2026-12-16.sealed"
 	os.WriteFile(filepath.Join(dir, name), []byte("12345"), 0o600)
-	if err := record(dir, now, 0, nil); err != nil {
+	if err := record(dir, Last{At: now}, nil); err != nil {
 		t.Fatal(err)
 	}
 	l := ReadLast(dir, now.Add(time.Hour))
@@ -27,7 +27,7 @@ func TestSweepRecordsTimeNameAndSize(t *testing.T) {
 func TestOldRecordReadsAsMissing(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Date(2026, 12, 16, 5, 0, 0, 0, time.UTC)
-	record(dir, now, 0, nil)
+	record(dir, Last{At: now}, nil)
 	if !ReadLast(dir, now.Add(27*time.Hour)).Missing {
 		t.Fatal("a 27-hour-old record should read as missing")
 	}
@@ -55,7 +55,7 @@ func TestFreshInstallIsNotMissingUntil26HoursAfterStart(t *testing.T) {
 
 func TestHealthRouteReturnsLastSweep(t *testing.T) {
 	dir := t.TempDir()
-	record(dir, time.Now(), 0, nil)
+	record(dir, Last{At: time.Now()}, nil)
 	mux := http.NewServeMux()
 	Routes(mux, dir)
 	w := httptest.NewRecorder()

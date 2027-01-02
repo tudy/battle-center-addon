@@ -65,6 +65,18 @@ type cases struct {
 		ReceivedAt int64  `json:"receivedAt"`
 		Expect     bool   `json:"expect"`
 	} `json:"stale"`
+	Press []struct {
+		Name   string    `json:"name"`
+		Steps  []Step    `json:"steps"`
+		Run    Run       `json:"run"`
+		Over   []StepRun `json:"over"`
+		Press  Press     `json:"press"`
+		Expect *struct {
+			Run      Run      `json:"run"`
+			StepRun  *StepRun `json:"stepRun"`
+			Reopened *string  `json:"reopened"`
+		} `json:"expect"`
+	} `json:"press"`
 }
 
 func loadCases(t *testing.T) cases {
@@ -93,6 +105,31 @@ func TestRulesPassSharedCases(t *testing.T) {
 		t.Run("remaining/"+k.Name, func(t *testing.T) {
 			if got := Remaining(k.Planned, k.Extra, k.StepStartedAt, k.PausedSeconds, k.PausedAt, k.Now); got != k.Expect {
 				t.Errorf("got %d, want %d", got, k.Expect)
+			}
+		})
+	}
+	for _, k := range c.Press {
+		t.Run("press/"+k.Name, func(t *testing.T) {
+			over := map[string]StepRun{}
+			for _, o := range k.Over {
+				over[o.StepID] = o
+			}
+			run, closed, reopened, ok := Apply(k.Run, k.Steps, over, k.Press)
+			if k.Expect == nil {
+				if ok {
+					t.Errorf("got %+v, want nothing changed", run)
+				}
+				return
+			}
+			if closed != nil {
+				closed.ID = "" // runId:stepId, which the cases leave out
+			}
+			want := ""
+			if k.Expect.Reopened != nil {
+				want = *k.Expect.Reopened
+			}
+			if !ok || !reflect.DeepEqual(run, k.Expect.Run) || !reflect.DeepEqual(closed, k.Expect.StepRun) || reopened != want {
+				t.Errorf("got %+v %+v %q, want %+v %+v %q", run, closed, reopened, k.Expect.Run, k.Expect.StepRun, want)
 			}
 		})
 	}

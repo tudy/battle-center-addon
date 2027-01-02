@@ -7,7 +7,7 @@
   const INLINE = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
   const KIND = { link: 'Link', text: 'Text', image: 'Photo', file: 'File' };
   const BOARD = { wishlist: 'Wishlist', packages: 'Packages' };
-  const FILED = { task: 'a task', note: 'a note', board: 'a board row' };
+  const FILED = { task: 'a task', note: 'a note', board: 'a board row', torrent: 'a download', device: 'a download' };
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => {
     const n = document.createElement(tag);
@@ -41,6 +41,7 @@
     if (!target) return '';
     if (target.type === 'task') return 'Tasks';
     if (target.type === 'note') return 'Notes';
+    if (target.type === 'torrent') return 'Torrentz';
     return BOARD[target.board] || 'a board';
   }
   function firstLine(text) {
@@ -51,7 +52,9 @@
     $('status').hidden = true;
     $('share-view').hidden = false;
     const s = share;
-    const title = s.subject || s.fileName || firstLine(s.text) || 'Shared item';
+    const to = s.suggestion || {};
+    const named = to.target && to.target.type === 'torrent' && to.fields && to.fields.name; // a magnet's own words say nothing
+    const title = s.subject || s.fileName || named || firstLine(s.text) || 'Shared item';
     $('kind').textContent = KIND[s.kind] || 'Shared';
     $('share-title').textContent = title;
     document.title = title + ' · TudiTek hub';
@@ -78,7 +81,7 @@
       dl.append(el('dt', null, k), el('dd', null, String(v)));
     }
 
-    const canFile = s.status === 'waiting';
+    const canFile = s.status === 'waiting' || s.status === 'sent'; // sent, and nobody took it for a day
     $('file').hidden = !canFile;
     $('dismiss').hidden = !canFile;
     $('download').hidden = !s.fileRef;

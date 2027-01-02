@@ -179,3 +179,28 @@ func TestRemovedRowNamesItsBoard(t *testing.T) {
 		t.Fatalf("the removed row does not name its board: %+v", cs[0])
 	}
 }
+
+// A phone that changes a row the refresh made sends it with its key, so the next refresh fills that row and adds no second one.
+func TestARowEditedOnThePhoneIsNotDoubledByARefresh(t *testing.T) {
+	_, s := newHub(t)
+	id := makeBoard(t, s, "edited", "data", "t-ok")
+	if err := runBoard(s, nil, id, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := s.Latest("board_rows")
+	if len(before) == 0 {
+		t.Fatal("setup: the refresh made no row")
+	}
+	for _, c := range before { // the phone's own edit: the same row, later
+		c.UpdatedAt, c.DeviceID = time.Now().UnixMilli()+1, "phone"
+		if _, err := s.Add([]store.Change{c}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := runBoard(s, nil, id, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := s.Latest("board_rows"); len(after) != len(before) {
+		t.Fatalf("%d rows after the refresh, want %d", len(after), len(before))
+	}
+}

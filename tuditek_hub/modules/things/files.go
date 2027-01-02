@@ -65,17 +65,8 @@ func (m *Module) keepFile(c Caller, id, kind string, part *multipart.Part) (answ
 	src := &source{r: part}
 	f := File{Kind: kind, Name: fileName(part.FileName(), kind)}
 	up, err := share.Receive(m.files, maxFile, src, func(tmp string, up share.Upload) error {
-		sent := Sent{Kind: kind, Mime: up.Mime, Size: up.Size}
-		var err error
-		if sent.Width, sent.Height, err = sides(tmp, up.Mime); err != nil {
-			return refused{fail(http.StatusUnsupportedMediaType, "kind")} // it only starts like a picture
-		}
-		switch code := Takes(sent); code {
-		case "":
-		case "kind":
-			return refused{fail(http.StatusUnsupportedMediaType, code)}
-		default:
-			return refused{fail(http.StatusRequestEntityTooLarge, code)}
+		if err := suits(tmp, kind, up); err != nil {
+			return err
 		}
 		f.SHA256, f.Mime, f.Size = up.SHA, up.Mime, up.Size
 		t, ok, err := m.seen(c, id)
@@ -121,6 +112,69 @@ func (m *Module) keepFile(c Caller, id, kind string, part *multipart.Part) (answ
 		status = http.StatusOK
 	}
 	return thingIs(status, next), m.write(st)
+}
+
+// suits is rule 4 for a file on the disk; its error is a refused.
+func suits(file, kind string, up share.Upload) error {
+	sent := Sent{Kind: kind, Mime: up.Mime, Size: up.Size}
+	var err error
+	if sent.Width, sent.Height, err = sides(file, up.Mime); err != nil {
+		return refused{fail(http.StatusUnsupportedMediaType, "kind")} // it only starts like a picture
+	}
+	switch code := Takes(sent); code {
+	case "":
+		return nil
+	case "kind":
+		return refused{fail(http.StatusUnsupportedMediaType, code)}
+	default:
+		return refused{fail(http.StatusRequestEntityTooLarge, code)}
+	}
+}
+
+// fromReceipt are the fields a receipt may fill in.
+var fromReceipt = []string{"warranty", "boughtOn", "price", "shop"}
+
+// KeepShared puts a file that the hub holds already on a thing, as its receipt, with the fields the person accepted: both or
+// neither (contract/share, "Send to"). It is a PATCH and a file in one, on the thing as it is now.
+func (m *Module) KeepShared(c Caller, id string, k share.Kept, set map[string]any) error {
+	if !MayOpen(c) {
+		return share.Refuse("this device may not open Things")
+	}
+	for name := range set {
+		if !slices.Contains(fromReceipt, name) {
+			return share.Refuse("a receipt fills in warranty, boughtOn, price and shop only")
+		}
+	}
+	if f := Valid("change", set); f != "" {
+		return share.Refuse(f + " is not right")
+	}
+	full := filepath.Join(m.files, k.SHA)
+	up, err := share.Look(full)
+	if err != nil {
+		return err
+	}
+	if err := suits(full, "receipt", up); err != nil {
+		return share.Refuse("a thing takes a JPEG, a PNG or a PDF of at most 20 MB, and a picture of at most 4,096 pixels on a side")
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	st, err := m.load()
+	if err != nil {
+		return err
+	}
+	t, ok := st.find(c, id)
+	if !ok || t.Removed != nil {
+		return share.Refuse("that thing is not there")
+	}
+	next, _ := Apply(t, set, m.now())
+	next, _, ok = keep(next, File{SHA256: k.SHA, Kind: "receipt", Name: fileName(k.Name, "receipt"), Mime: up.Mime, Size: up.Size, At: m.now()})
+	if !ok {
+		return share.Refuse("that thing has 40 files already")
+	}
+	if !same(t, next) {
+		st.put(next)
+	}
+	return m.write(st)
 }
 
 // source remembers that the sender, not the disk, was what failed.

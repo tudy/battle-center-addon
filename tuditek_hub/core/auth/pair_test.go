@@ -51,7 +51,7 @@ func newPairHub(t *testing.T) *pairHub {
 	ph.p.Now = func() time.Time { return ph.now }
 	mux := http.NewServeMux()
 	ph.p.Routes(mux)
-	auth.Routes(mux, d, pairSetup)
+	auth.Routes(mux, d, pairSetup, pp)
 	ph.h = ph.p.Wrap(sync.Routes(mux, s, pairSetup, "", d, pp))
 	return ph
 }

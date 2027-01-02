@@ -83,6 +83,11 @@ type Run struct {
 	ExtraSeconds  int            `json:"extraSeconds"`
 	// LaterIDs are the steps put off with later, in the order they will be done (rule 7).
 	LaterIDs jsonList[string] `json:"laterIds,omitempty"`
+	// The rest is the hub's own; what a device writes in it is not taken.
+	N         int               `json:"n,omitempty"`         // the run's number among those of its routine on its date; missing is 1
+	House     map[string]string `json:"house,omitempty"`     // "stepId:phase:index": "done" or "failed", what came of a step's action
+	Timers    []Timer           `json:"timers,omitempty"`    // the timers that its steps started
+	PressedAt int64             `json:"pressedAt,omitempty"` // the last press that the hub applied
 }
 
 // StepRun is one row of the step_runs table.

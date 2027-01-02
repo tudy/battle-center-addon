@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -60,23 +62,29 @@ func keyed(mux *http.ServeMux, key, method, path, body string) *httptest.Respons
 
 func TestDeviceKeysReachOnlyTheirOwnQueueAndCards(t *testing.T) {
 	t0 := time.UnixMilli(1765900060000)
-	mux, _ := deviceHub(t, t0)
+	mux, m := deviceHub(t, t0)
 	cards := `{"name":"PC","cards":[{"id":"renders","kind":"message","lane":"today","title":"Renders"}]}`
 
-	// The phone's key cannot post the PC's cards; the PC's own key can.
-	if w := keyed(mux, phoneKey, "POST", "/v1/sources/pc/cards", cards); w.Code != http.StatusForbidden {
-		t.Fatalf("phone posted the PC's cards: %d %s", w.Code, w.Body)
-	}
+	// VF19: the key says who a device is, whatever it calls itself. So the phone's post is the phone's, never the PC's.
 	if w := keyed(mux, pcKey, "POST", "/v1/sources/pc/cards", cards); w.Code != http.StatusNoContent {
 		t.Fatalf("PC could not post its cards: %d %s", w.Code, w.Body)
 	}
-
-	// The phone's key cannot read the PC's queue; the PC's own key can.
-	if w := keyed(mux, phoneKey, "GET", "/v1/actions/pending?device=pc", ""); w.Code != http.StatusForbidden {
-		t.Fatalf("phone read the PC's queue: %d", w.Code)
+	pcCards := m.posts["pc"]
+	keyed(mux, phoneKey, "POST", "/v1/sources/pc/cards", strings.ReplaceAll(cards, "Renders", "Forged"))
+	if got := m.posts["pc"]; !reflect.DeepEqual(got, pcCards) {
+		t.Fatalf("the phone's key changed the PC's cards: %+v", got)
 	}
-	if w := keyed(mux, pcKey, "GET", "/v1/actions/pending?device=pc", ""); w.Code != http.StatusOK {
-		t.Fatalf("PC could not read its queue: %d", w.Code)
+
+	// The phone's key cannot read the PC's queue, and asking does not take the action away from the PC (below).
+	waiting := `{"key":"hb21-0","kind":"pc.volume","args":{"device":"pc","mute":false},"issuedAt":` + strconv.FormatInt(time.Now().UnixMilli(), 10) + `}`
+	if w := keyed(mux, phoneKey, "POST", "/v1/actions", waiting); !strings.Contains(w.Body.String(), `"done"`) {
+		t.Fatalf("no action to look for: %d %s", w.Code, w.Body)
+	}
+	if w := keyed(mux, phoneKey, "GET", "/v1/actions/pending?device=pc", ""); strings.TrimSpace(w.Body.String()) != "[]" {
+		t.Fatalf("phone read the PC's queue: %d %s", w.Code, w.Body)
+	}
+	if w := keyed(mux, pcKey, "GET", "/v1/actions/pending?device=pc", ""); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"pc.volume"`) {
+		t.Fatalf("PC could not read its queue: %d %s", w.Code, w.Body)
 	}
 
 	// A phone tap for the PC is queued under the PC; the phone cannot answer it, the PC can.
@@ -135,5 +143,30 @@ func TestSyncBatchCannotWritePCQueue(t *testing.T) {
 		if w.Code != http.StatusForbidden {
 			t.Fatalf("sync wrote %s: %d %s", table, w.Code, w.Body)
 		}
+	}
+}
+
+// VG1: a magnet shared to the hub is a pc.torrent.add for the PC that posted last.
+func TestTorrentGoesToThePCThatPostedLast(t *testing.T) {
+	now := time.Now()
+	mux, m := deviceHub(t, now)
+	m.now = func() time.Time { return now }
+	magnet := "magnet:?xt=urn:btih:c12fe1c06bba254a9dc9f519b335aa7c1367a88a"
+	if err := m.Torrent(magnet); err == nil || err.Error() != "the PC is not connected" {
+		t.Errorf("no PC has ever posted: %v", err)
+	}
+	keyed(mux, pcKey, "POST", "/v1/sources/pc/cards", `{"name":"PC","cards":[]}`)
+	if err := m.Torrent("magnet:?xt=urn:btih:short"); err == nil {
+		t.Error("a broken magnet was queued")
+	}
+	if err := m.Torrent(magnet); err != nil {
+		t.Fatal(err)
+	}
+	if got := keyed(mux, pcKey, "GET", "/v1/actions/pending?device=pc", "").Body.String(); strings.Count(got, `"pc.torrent.add"`) != 1 || !strings.Contains(got, magnet) {
+		t.Errorf("the PC's queue: %s", got)
+	}
+	now = now.Add(time.Minute)
+	if err := m.Torrent(magnet); err == nil || err.Error() != "the PC is not connected" {
+		t.Errorf("the PC is off: %v", err)
 	}
 }

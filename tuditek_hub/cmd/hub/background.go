@@ -14,11 +14,19 @@ type background struct {
 	wait   sync.WaitGroup
 }
 
-// Close stops the goroutines newHub started and waits for them. Call it before closing the stores.
-func (h *hub) Close() {
-	h.bg.cancel()
-	for _, stop := range h.bg.stops {
+// stop ends them and waits.
+func (b *background) stop() {
+	b.cancel()
+	for _, stop := range b.stops {
 		stop()
 	}
-	h.bg.wait.Wait()
+	b.wait.Wait()
+}
+
+// Close stops the goroutines newHub started and waits for them. Call it before closing the stores.
+func (h *hub) Close() {
+	if h.shadow != nil {
+		h.shadow.Close()
+	}
+	h.bg.stop()
 }

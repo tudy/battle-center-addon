@@ -82,37 +82,32 @@ func TestPostThenGet(t *testing.T) {
 }
 
 func TestAcceptsHomeAssistantSignIn(t *testing.T) {
-	calls := 0
-	ha := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls++
-		if r.URL.Path != "/api/" || r.Header.Get("Authorization") != "Bearer ha-user" {
-			http.Error(w, "no", 401)
-			return
-		}
-		w.Write([]byte(`{"message":"API running."}`))
-	}))
-	t.Cleanup(ha.Close)
+	ha := fakeHA(t)
 	h := httptest.NewServer(Routes(http.NewServeMux(), newStore(t), "", "http://127.0.0.1:1 "+ha.URL, nil, nil))
 	t.Cleanup(h.Close)
 	for i := 0; i < 2; i++ {
-		if r := do(t, "GET", h.URL+"/v1/tasks", "Bearer ha-user", ""); r.StatusCode != 200 {
+		if r := do(t, "GET", h.URL+"/v1/tasks", "Bearer ha-owner", ""); r.StatusCode != 200 {
 			t.Fatal(r.StatusCode)
 		}
 	}
-	if calls != 1 {
-		t.Fatalf("HA asked %d times, want 1 (cached)", calls)
+	if n := ha.asked.Load(); n != 1 {
+		t.Fatalf("HA asked %d times, want 1 (cached)", n)
 	}
-	if r := do(t, "GET", h.URL+"/v1/tasks", "Bearer wrong", ""); r.StatusCode != 401 {
-		t.Fatal(r.StatusCode)
-	}
-	if r := do(t, "GET", h.URL+"/v1/tasks", "", ""); r.StatusCode != 401 {
-		t.Fatal(r.StatusCode)
+	for _, bad := range []string{"Bearer wrong", "Bearer ha-guest", ""} { // VF7: a guest or a wall panel is not the owner
+		if r := do(t, "GET", h.URL+"/v1/tasks", bad, ""); r.StatusCode != 401 {
+			t.Fatal(bad, r.StatusCode)
+		}
 	}
 }
 
 func TestGetLeavesOutMeta(t *testing.T) {
-	h := srv(t)
-	body := `{"deviceId":"hub","changes":[{"table":"meta","id":"imported","updatedAt":1,"deviceId":"hub","data":{"count":3}},{"table":"tasks","id":"a","updatedAt":1,"deviceId":"p","data":{"title":"A","owner":"A"}}]}`
+	s := newStore(t)
+	h := httptest.NewServer(Routes(http.NewServeMux(), s, "secret", "", nil, nil))
+	t.Cleanup(h.Close)
+	if _, err := s.Add([]store.Change{{Table: "meta", ID: "imported", UpdatedAt: 1, DeviceID: "hub", Data: json.RawMessage(`{"count":3}`)}}); err != nil { // the hub's own row
+		t.Fatal(err)
+	}
+	body := `{"deviceId":"p","changes":[{"table":"tasks","id":"a","updatedAt":1,"deviceId":"p","data":{"title":"A","owner":"A"}}]}`
 	do(t, "POST", h.URL+"/v1/changes", "Bearer secret", body)
 	r := do(t, "GET", h.URL+"/v1/changes?since=0", "Bearer secret", "")
 	var g struct {

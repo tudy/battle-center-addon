@@ -43,16 +43,17 @@
     n.focus({ preventScroll: !pick });
     if (n.select && n.type !== 'time') n.select();
   }
-  const typing = () => { const a = document.activeElement; return !!a && a.matches('main input, main select') && a.type !== 'checkbox' && a.value !== (a.dataset.was || ''); };
+  const typing = () => { const a = document.activeElement; return !!a && a.matches('main input, main select, main textarea') && a.type !== 'checkbox' && a.value !== (a.dataset.was || ''); };
   const busy = () => down || typing() || !!menuOf || !!document.querySelector('.picker:not([hidden]), .dragged');
 
   // ---- controls ----
   const ico = (name, label, onclick, more) => h('button.rn-btn.quiet.ico', { 'aria-label': label, title: label, onclick, f: 'b.' + label, ...more }, icon(name));
   // save(text) runs when the value was changed and the field is left, or Enter is pressed.
-  function field(label, value, save, { cls = '', f = label, placeholder, mode, max, type } = {}) {
+  // tag 'textarea': a name that wraps to a second line instead of being cut.
+  function field(label, value, save, { cls = '', f = label, placeholder, mode, max, type, tag = 'input' } = {}) {
     const was = value === null || value === undefined ? '' : String(value);
     const done = () => { if (n.value !== was && n.dataset.was === was) { n.dataset.was = n.value; leaving = true; try { save(n.value); } finally { leaving = false; } soon(); } };
-    const n = h('input' + (cls && '.' + cls), { 'aria-label': label, f, value: was, type: type || 'text', placeholder, inputmode: mode, maxlength: max, autocomplete: 'off', onblur: done,
+    const n = h(tag + (cls && '.' + cls), { 'aria-label': label, f, value: was, rows: tag === 'input' ? null : 1, type: tag === 'input' ? type || 'text' : null, placeholder, inputmode: mode, maxlength: max, autocomplete: 'off', onblur: done,
       onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); done(); } }, onfocus: () => { if (type !== 'time') n.select(); } });
     n.dataset.was = was;
     return n;

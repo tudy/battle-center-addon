@@ -182,7 +182,7 @@ func atHome(h House) *bool {
 // It opens no data: the answer itself still needs a device key.
 func Open(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == path {
+		if r.URL.Path == path || r.URL.Path == "/v1/live" { // its data, and the line that says it changed
 			w.Header().Set("Access-Control-Allow-Origin", "*")
 			if r.Method == http.MethodOptions {
 				w.Header().Set("Access-Control-Allow-Headers", "Authorization")
