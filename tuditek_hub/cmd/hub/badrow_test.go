@@ -73,8 +73,13 @@ func TestTheDoorRefusesARowNobodyCanRead(t *testing.T) {
 			}
 		}
 	}
-	if cs, _, _ := h.live.Since(0); len(cs) != 0 {
-		t.Errorf("stored all the same: %v", cs)
+	cs, _, _ := h.live.Since(0)
+	for _, c := range cs {
+		// From 09:00 the hub writes its own note that the morning's reminders ran; the calls above only ever send the id "x".
+		if c.Table == "thing_reminders" && c.ID == "morning" && c.DeviceID == "hub" {
+			continue
+		}
+		t.Errorf("stored all the same: %v", c)
 	}
 }
 

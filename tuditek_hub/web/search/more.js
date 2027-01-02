@@ -4,7 +4,7 @@
 // shortcut: a group over 50 items shows its first 50 with no paging, upgrade with a cursor in contract/search.
 (function () {
   const KEY = 'hubKey';
-  const LABEL = { tasks: 'Tasks', things: 'Things', routines: 'Routines', boards: 'Boards', notes: 'Notes', inbox: 'Messages', log: 'Log' };
+  const LABEL = { tasks: 'Tasks', things: 'Things', routines: 'Routines', boards: 'Boards', notes: 'Notes', inbox: 'Messages', log: 'Log', files: 'Files on the PC' };
   const CSS = `
 #tt-search .more{display:block;width:100%;min-height:var(--ctl);text-align:left;background:none;border:0;border-radius:var(--rn-radius-control);padding:8px 12px;
   color:var(--rn-accent-text);font:500 var(--fs)/1.3 var(--rn-font-body);cursor:pointer}

@@ -7,8 +7,11 @@ import (
 	"strings"
 )
 
-// Routes mounts GET /v1/search. who says who asked; sync's guard wraps the mux as for every other route.
-func Routes(mux *http.ServeMux, ix *Index, who func(*http.Request) Viewer) {
+// Live is a group that is asked for at each search instead of being in the index (the files on the PC). Nil: nothing to add.
+type Live func(r *http.Request, q string, v Viewer) *Group
+
+// Routes mounts GET /v1/search. more come after the index's own groups. who says who asked; sync's guard wraps the mux as for every other route.
+func Routes(mux *http.ServeMux, ix *Index, who func(*http.Request) Viewer, more ...Live) {
 	mux.HandleFunc("GET /v1/search", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		v := who(r)
@@ -21,6 +24,15 @@ func Routes(mux *http.ServeMux, ix *Index, who func(*http.Request) Viewer) {
 		if err != nil {
 			http.Error(w, err.Error(), 500)
 			return
+		}
+		want := q.Get("group")
+		for _, ask := range more {
+			if want != "" && want != "files" { // the "more" of another group
+				break
+			}
+			if g := ask(r, q.Get("q"), v); g != nil {
+				groups = append(groups, *g)
+			}
 		}
 		type item struct {
 			ID        string `json:"id"`
@@ -39,7 +51,7 @@ func Routes(mux *http.ServeMux, ix *Index, who func(*http.Request) Viewer) {
 		}
 		out := []group{}
 		for _, g := range groups {
-			if want := q.Get("group"); want != "" && want != g.Group {
+			if want != "" && want != g.Group {
 				continue
 			}
 			gr := group{Group: g.Group, Total: g.Total, Items: []item{}}

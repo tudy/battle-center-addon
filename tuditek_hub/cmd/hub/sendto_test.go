@@ -120,8 +120,13 @@ func TestSendTo(t *testing.T) {
 	if took > 3*time.Second {
 		t.Errorf("a capture took %v", took)
 	}
-	if s := call(phoneKey, "GET", "/v1/live/alerts", "", ""); !strings.Contains(s, "sent:"+sent[0].ID) || strings.Contains(s, "capture.png") {
-		t.Errorf("what rings on the phone: %s", s)
+	rings := call(phoneKey, "GET", "/v1/live/alerts", "", "")
+	for !strings.Contains(rings, "sent:"+sent[0].ID) { // "sent" is said at once, who rings up to a quarter of a second later
+		hear(`"alerts"`)
+		rings = call(phoneKey, "GET", "/v1/live/alerts", "", "")
+	}
+	if strings.Contains(rings, "capture.png") {
+		t.Errorf("what rings on the phone: %s", rings)
 	}
 	if s := call(pcKey, "GET", "/v1/live/alerts", "", ""); strings.Contains(s, "sent:") {
 		t.Errorf("it rings on the PC that sent it: %s", s)

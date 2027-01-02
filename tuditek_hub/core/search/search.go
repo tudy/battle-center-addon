@@ -251,12 +251,19 @@ func init() {
 	pair("ÀÁÂÃÄÅÈÉÊËÌÍÎÏÒÓÔÕÖÙÚÛÜÝÑÇ", "AAAAAAEEEEIIIIOOOOOUUUUYNC")
 }
 
+// Asks says whether q has anything to search for (rule 2); Cut is what of it is read.
+func Asks(q string) bool { return len(tokens(q)) > 0 }
+
+func Cut(q string) string {
+	if r := []rune(q); len(r) > maxQuery {
+		return string(r[:maxQuery])
+	}
+	return q
+}
+
 // tokens is rule 2: the first 200 characters, normalized, split on anything that is not a letter or digit, at most 8.
 func tokens(q string) []string {
-	if r := []rune(q); len(r) > maxQuery {
-		q = string(r[:maxQuery])
-	}
-	parts := words(q)
+	parts := words(Cut(q))
 	if len(parts) > maxTokens {
 		parts = parts[:maxTokens]
 	}
