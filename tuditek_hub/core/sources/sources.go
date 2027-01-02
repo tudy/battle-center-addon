@@ -180,10 +180,13 @@ type Sources struct {
 	last  int64            // newest stamp written, so two writes of one row never share a millisecond
 	posts map[string]post  // by device; a PC posts every 5 s, so only each new minute is written down (VF14)
 	heard map[string]int64 // by device: when it last posted or asked
+	open  map[string]*ask  // questions a PC took and has not answered
+	asks  chan *ask
+	ears  time.Time // when a PC last listened for questions
 }
 
 func New(s *store.Store, f *feed.Feed) *Sources {
-	m := &Sources{s: s, f: f, now: time.Now, posts: map[string]post{}, heard: map[string]int64{}}
+	m := &Sources{s: s, f: f, now: time.Now, posts: map[string]post{}, heard: map[string]int64{}, open: map[string]*ask{}, asks: make(chan *ask)}
 	saved, err := s.States(savedCards)
 	if err != nil {
 		log.Printf("PC cards: %v", err) // the next post brings them back
@@ -236,6 +239,8 @@ func (m *Sources) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/sources/{device}/cards", m.postCards)
 	mux.HandleFunc("GET /v1/actions/pending", m.pending)
 	mux.HandleFunc("POST /v1/actions/pending/{id}", m.result)
+	mux.HandleFunc("GET /v1/pc/asks", m.listen)
+	mux.HandleFunc("POST /v1/pc/asks/{id}", m.answered)
 }
 
 // who is the device that asks: the name its key was enrolled as, whatever it calls itself in said (contract/pc rule 4).

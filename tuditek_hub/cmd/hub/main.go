@@ -308,12 +308,12 @@ func wire(bg *background, c cfg, s *store.Store, th *things.Module, thingActs ht
 		m.Subscribe(routines.NewTriggers(player).Line) // UX3b: get home, leave, sunset and device changes start routines
 	}
 	boards.Routes(mux, s, devices, dir, fd) // stage 2b boards calls and refresh runs, behind the device-key door
-	// SR1 one search box, behind the device-key door
-	search.Routes(mux, search.New(s, fd, append(search.CoreSources(), boards.SearchSource(), inbox.SearchSource(key), th.SearchSource())...), searchWho(devices, dir))
-	src := sources.New(s, fd) // PC cards and desk actions (PM0)
+	src := sources.New(s, fd)               // PC cards and desk actions (PM0)
 	src.Caller = keyName(devices)
 	src.Register(reg, cardReg)
 	src.Routes(mux)
+	// SR1 one search box, behind the device-key door; VX1: and the files on the PC
+	search.Routes(mux, search.New(s, fd, append(search.CoreSources(), boards.SearchSource(), inbox.SearchSource(key), th.SearchSource())...), searchWho(devices, dir), src.Files)
 	look := live.Config{Store: s, Feed: fd, Cards: cardReg, Devices: devices, People: dir, Token: c.Token, Home: func() []byte { return home.Said(house) }}
 	if c.HAToken != "" && extra == nil { // VL2: the live hub alone wakes phones, or each alert would come twice
 		phones := ha.New(c.HAAPI, c.HAToken)

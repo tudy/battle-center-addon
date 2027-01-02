@@ -207,7 +207,7 @@ func WeekOf(plans []Plan, date string) (*Plan, int) {
 	return p, week
 }
 
-// NextDay is rule 2: today's weekday first, else the day after the one finished last, or "" when no day comes up.
+// NextDay is rule 2: today's weekday first, then one that was missed, else the day after the one finished last, or "" when no day comes up.
 func NextDay(days []Day, workouts []Workout, plans []Plan, on On) string {
 	all := filter(days, func(d Day) bool { return !d.Removed })
 	slices.SortFunc(all, func(x, y Day) int { return cmp.Or(cmp.Compare(x.Order, y.Order), cmp.Compare(x.ID, y.ID)) })
@@ -221,11 +221,24 @@ func NextDay(days []Day, workouts []Workout, plans []Plan, on On) string {
 	}
 	done := filter(workouts, func(w Workout) bool { return w.FinishedAt != nil && w.DayID != nil })
 	if date, err := time.Parse(time.DateOnly, on.Date); err == nil {
-		weekday := strconv.Itoa((int(date.Weekday())+6)%7 + 1)
-		for _, d := range all {
-			if d.When == weekday && !slices.ContainsFunc(done, func(w Workout) bool { return *w.DayID == d.ID && on.Now-*w.FinishedAt < dayMs }) {
-				return d.ID
+		// Days since the last weekday of it: 0 is today, below 0 is no weekday.
+		since := func(d Day) int {
+			if when, err := strconv.Atoi(d.When); err == nil && when >= 1 && when <= 7 {
+				return (int(date.Weekday()) - when + 7) % 7
 			}
+			return -1
+		}
+		due := filter(all, func(d Day) bool {
+			n := since(d)
+			own := filter(done, func(w Workout) bool { return *w.DayID == d.ID })
+			known := n == 0 || len(own) > 0
+			if n > 0 && plan != nil {
+				known = plan.Start != nil && *plan.Start <= date.AddDate(0, 0, -n).Format(time.DateOnly)
+			}
+			return n >= 0 && known && !slices.ContainsFunc(own, func(w Workout) bool { return on.Now-*w.FinishedAt < int64(n+1)*dayMs })
+		})
+		if len(due) > 0 {
+			return slices.MinFunc(due, func(x, y Day) int { return cmp.Compare((7-since(x))%7, (7-since(y))%7) }).ID
 		}
 	}
 	line := filter(all, func(d Day) bool { return d.When == "" || d.When == "line" || plan != nil && d.When == "pick" })

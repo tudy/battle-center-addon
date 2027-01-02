@@ -19,9 +19,11 @@
   function nextDay(days, workouts, plans = [], on = {}) {
     const w = weekOf(plans, on.date), named = w && plans.find(p => p.id === w.planId).weeks[w.week - 1].days;
     const live = line(days), all = named ? named.map(id => live.find(d => d.id === id)).filter(Boolean) : live;
-    const weekday = on.date && String(new Date(on.date).getUTCDay() || 7);
-    const done = workouts.filter(w => w.finishedAt != null);
-    const due = all.find(d => d.when && d.when === weekday && !done.some(w => w.dayId === d.id && on.now - w.finishedAt < 864e5));
+    const done = workouts.filter(w => w.finishedAt != null), of = d => done.filter(w => w.dayId === d.id);
+    // Days since the last weekday of it: 0 is today. One that was missed waits, the one missed longest ago first.
+    const since = d => (new Date(on.date).getUTCDay() - d.when + 7) % 7;
+    const known = d => since(d) === 0 || (w ? Date.parse(plans.find(p => p.id === w.planId).start) <= Date.parse(on.date) - since(d) * 864e5 : of(d).length > 0);
+    const due = sorted(!on.date ? [] : all.filter(d => /^[1-7]$/.test(d.when) && known(d) && !of(d).some(w => on.now - w.finishedAt < (since(d) + 1) * 864e5)), d => (7 - since(d)) % 7)[0];
     if (due) return due.id;
     const ids = all.filter(d => !d.when || d.when === 'line' || (named && d.when === 'pick')).map(d => d.id);
     const last = top(done.filter(w => ids.includes(w.dayId)), w => w.finishedAt, w => w.id);
